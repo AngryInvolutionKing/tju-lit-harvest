@@ -46,13 +46,17 @@ GRAB = """async (url) => {
 
 def wait_ready(page, timeout_s=45):
     deadline = time.time() + timeout_s
+    title = ""
     while time.time() < deadline:
         try:
             title = page.title() or ""
             url = page.url or ""
             ready = page.evaluate("document.readyState")
         except Exception:
-            return False, ""
+            # Right after goto(wait_until="commit") the old execution context is being
+            # destroyed; that is transient, not a blocked landing page. Keep waiting.
+            page.wait_for_timeout(700)
+            continue
         if "doi.org/" not in url and ready != "loading" and not CHALLENGE.search(title):
             if title.strip().startswith("Loading "):
                 pass
@@ -64,7 +68,7 @@ def wait_ready(page, timeout_s=45):
                 if title.strip() or body_len > 200:
                     return True, title
         page.wait_for_timeout(700)
-    return False, title if "title" in dir() else ""
+    return False, title
 
 
 def candidates(page):
