@@ -27,7 +27,7 @@
 | AIP | `pubs.aip.org/<刊>/article/<...>` | 详情页 `citation_pdf_url` → `/aip/<刊>/article-pdf/doi/<DOI>/<id>/<file>.pdf` | 3,459,490 |
 | Wiley | `onlinelibrary.wiley.com/doi/<DOI>` | `/doi/pdfdirect/<DOI>` 或 `/doi/pdf/<DOI>?download=true` | 629,759 |
 | Karger | `karger.com/<刊>/article/<...>/<slug>` | `a[href*="article-pdf"]`（**不是** `/doi/pdf/`，那个 404） | 1,321,471 |
-| RSC | `pubs.rsc.org/.../articlelanding/...` | **先做一次 CARSI 登录**（`pubs.rsc.org/institutional-login` → 精确选 `Tianjin University` → `idp.tju.edu.cn`）；登录后文章页的 PDF 链接指向 `rscj.silverchair-cdn.com/.../d5qo01181g.pdf?Expires=...&Signature=...` 签名 URL，取该签名 URL 即可。登录态是 session cookie，用 `tools/session_snapshot.py save/restore` 保存与注入 | 1,812,378 |
+| RSC | `pubs.rsc.org/.../articlelanding/...` | **跑批前人工登录**（`pubs.rsc.org/institutional-login` → 精确选 `Tianjin University` → `idp.tju.edu.cn`）；登录后文章页的 PDF 链接指向 `rscj.silverchair-cdn.com/.../d5qo01181g.pdf?Expires=...&Signature=...` 签名 URL，取该签名 URL 即可。登录态是 session cookie（`expires=-1`），且**服务端约 25 分钟即失效**（2026-12-11 实测：cookie 还在但 `article-pdf` 已 403、无签名链接）——`session_snapshot` 只能救浏览器重启，救不了过期，故 RSC 不算无人值守渠道 | 1,812,378 |
 | IEEE | `ieeexplore.ieee.org/document/<N>` | 详情页 PDF 控件 → `stampPDF/getPDF.jsp?tp=&arnumber=<N>&ref=`，页内 fetch | 6,187,721 |
 | ScienceDirect | `sciencedirect.com/science/article/pii/<PII>` | 文章页 `pdfft?md5=…&pid=…` → 302 签名 S3 → **页内 `fetch(location.href)`** | 3,868,470 |
 
