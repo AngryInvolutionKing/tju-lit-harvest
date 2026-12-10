@@ -57,6 +57,7 @@
 ## 快速开始
 
 **前置**：Windows 10/11、Python 3.10+、Node 20+、Microsoft Edge。
+网卡选型、门户登录步骤、跃点与计划任务的完整清单见 **[docs/SETUP.md](docs/SETUP.md)**。
 
 ```powershell
 git clone <this-repo> tju-lit-harvest
@@ -143,7 +144,7 @@ schtasks /create /tn LitWarmup /tr "wscript.exe //B \"%CD%\scripts\lit-warmup-si
 ```
 tools/      campus_egress.py · pdf_sink.mjs · cdp_fetch_pdf.mjs · channel_probe{,3}.mjs
 scripts/    config.ps1 · start-campus-egress.ps1 · campus-egress-on/off.ps1 · lit-warmup(.ps1|-silent.vbs)
-docs/       CHANNELS.md（渠道矩阵与失败码） · RUNBOOK.md（每日流程）
+docs/       SETUP.md（网卡选型/门户登录/前置配置） · CHANNELS.md（渠道矩阵与失败码） · RUNBOOK.md（每日流程）
 examples/   channels.json（样本表） · prompt.md（给模型的可粘贴提示词）
 ```
 
