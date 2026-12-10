@@ -1,0 +1,62 @@
+[
+  {
+    "name": "SpringerLink",
+    "doi": "10.1007/s10586-023-04231-3",
+    "url": "https://doi.org/10.1007/s10586-023-04231-3"
+  },
+  {
+    "name": "Nature",
+    "doi": "10.1038/d41586-022-04447-0",
+    "url": "https://doi.org/10.1038/d41586-022-04447-0"
+  },
+  {
+    "name": "IOP",
+    "doi": "10.1088/1742-6596/1382/1/012030",
+    "url": "https://doi.org/10.1088/1742-6596/1382/1/012030"
+  },
+  {
+    "name": "ACS",
+    "doi": "10.1021/acscatal.0c03809",
+    "url": "https://doi.org/10.1021/acscatal.0c03809"
+  },
+  {
+    "name": "CUP",
+    "doi": "10.1017/jfm.2023.383",
+    "url": "https://doi.org/10.1017/jfm.2023.383"
+  },
+  {
+    "name": "ASCE",
+    "doi": "10.1061/(ASCE)WR.1943-5452.0001143",
+    "url": "https://doi.org/10.1061/(ASCE)WR.1943-5452.0001143"
+  },
+  {
+    "name": "APS",
+    "doi": "10.1103/PhysRevD.101.034023",
+    "url": "https://doi.org/10.1103/PhysRevD.101.034023"
+  },
+  {
+    "name": "Science",
+    "doi": "10.1126/science.adi3423",
+    "url": "https://doi.org/10.1126/science.adi3423"
+  },
+  {
+    "name": "ACM",
+    "doi": "10.1145/3371108",
+    "url": "https://doi.org/10.1145/3371108"
+  },
+  {
+    "name": "Emerald",
+    "doi": "10.1108/hrmid-10-2019-0238",
+    "url": "https://doi.org/10.1108/hrmid-10-2019-0238"
+  },
+  {
+    "name": "IEEE",
+    "doi": "10.1109/TOH.2023.3269086",
+    "url": "https://doi.org/10.1109/TOH.2023.3269086"
+  },
+  {
+    "name": "ScienceDirect",
+    "doi": "10.1016/j.carbon.2022.02.001",
+    "url": "https://doi.org/10.1016/j.carbon.2022.02.001"
+  }
+]
