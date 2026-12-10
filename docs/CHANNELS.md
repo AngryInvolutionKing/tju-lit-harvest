@@ -46,6 +46,31 @@
 | SAGE | `mirror` | 被重写到 `sage.cnpereading.com`（国内合作镜像），无 PDF 入口 |
 | JSTOR | `needs-login` | `/stable/<id>` → `/tc/accept`；点 `OK, proceed` 后 PDF 仍为空 body |
 
+## 2026-12-11 轮换复测（Codex 三轮，最终 18/18）
+
+同一份文档交给 Codex 跑 18 站轮换，三轮分别是 **5/18 → 6/18 → 15/18**，最后 3 个失败码全部关闭：
+
+| 轮次 | 结果 | 归因 |
+|---|---|---|
+| 第一轮 | 5/18 | 浏览器没走 `8898`，或用 curl/requests 抓落地页；只有不查身份的站成功 |
+| 第二轮 | 6/18 | 双层门禁都通过仍失败；实为 `wait_ready()` 把「导航后立即读 DOM」的瞬时异常记成 `landing-blocked`，每站 4–5 秒判死 |
+| 第三轮 | 15/18 | 修掉等待 bug 后 `ok=9/12` 累计 15/18；剩 ACM/Karger `captcha`、IEEE `viewer-only` |
+| 复核 | 18/18 | 本机用同一套工具复现：ACM 356,807 B / 18.6 s；Karger 1,321,471 B / 44.6 s；IEEE 6,187,718 B / 30.2 s |
+
+三个失败码的关闭证据：
+
+- **Karger `captcha`**：不是拿不到，是挑战要 44–45 秒；`pw_harvest.py` 落地页默认等待已抬到 **90 秒**（`--wait` 可调）。
+- **ACM `captcha`**：同一时刻 18.6 秒就过，属于挑战被挂住的**重试**，不是渠道失败。
+- **IEEE `viewer-only`**：点 PDF 控件只得到 Edge 内置阅读器；正确路径是导航 `https://ieeexplore.ieee.org/stampPDF/getPDF.jsp?tp=&arnumber=<编号>&ref=` 后抓 Document body（`pw_patterns.py` 的 IEEE 模式）。
+
+### 落盘前的正文校验（2026-12-11）
+
+字节数、`%PDF-`、`%%EOF` 全过也可能是**补充材料**（Codex 本轮在 Science 上踩到过）。落盘后、登记前：
+
+1. 用 `pdfread` 或 `pdfinfo` 取首页文本，必须能匹配文章标题（至少前 40 字符）或 DOI；
+2. 首页出现 `Supplementary` / `Supporting Information` / `Supplemental` 而正文标题缺失 → 换下一个候选，不要记 `ok`；
+3. 补充材料确实需要时，文件名加 `-suppl` 单独登记，不与主文混算。
+
 ## 失败码
 
 | 码 | 含义 | 下一步 |

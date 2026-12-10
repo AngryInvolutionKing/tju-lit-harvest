@@ -137,6 +137,20 @@ await page.evaluate(() => fetch('https://ipinfo.io/json').then(r => r.json()))
 
 返回值必须含 `202.113.` 或 `AS4538`，否则整轮中止（记 `egress-not-campus`）。落地页一律用浏览器打开、PDF 用页内 `fetch` 取；**不要用 curl 判断渠道可用性**，也不要拿 curl 的门禁结果替代浏览器侧的出口验证。
 
+### 2026-12-11 轮换复测：三轮 5/18 → 6/18 → 15/18 → 18/18
+
+同一份渠道文档交给 Codex 跑 18 站轮换，三轮分别是 5/18、6/18、15/18。最后的三个失败码都在本机用同一套工具复现为成功：
+
+| 渠道 | 失败码 | 根因 | 复核结果 |
+|---|---|---|---:|
+| ACM | `captcha` | 挑战被挂住，属于重试，不是渠道失败 | 356,807 B / 18.6 s |
+| Karger | `captcha` | 挑战要 **44–45 秒**，正好越过 45 秒判死线 | 1,321,471 B / 44.6 s |
+| IEEE | `viewer-only` | 点 PDF 控件只打开 Edge 阅读器；应改走 `stampPDF` 导航抓 body | 6,187,718 B / 30.2 s |
+
+工具侧随之修了两处：`wait_ready()` 不再把「导航后立即读 DOM」的瞬时异常记成 `landing-blocked`；落地页默认等待 45 s → **90 s**（`--wait` 可调）。逐条证据见 [`docs/CHANNELS.md`](docs/CHANNELS.md#2026-12-11-轮换复测codex-三轮最终-1818)。
+
+**落盘前的正文校验**：字节数、`%PDF-`、`%%EOF` 三样都过也可能是**补充材料**。首页文本必须能匹配文章标题（至少前 40 字符）或 DOI；若出现 `Supplementary` / `Supporting Information` / `Supplemental` 而缺正文标题，换下一个候选；确实需要补充材料时另存 `-suppl`，不要与主文混算。
+
 ## 工具
 
 | 文件 | 作用 |
