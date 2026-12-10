@@ -25,6 +25,17 @@ curl -s -m 10 -x http://127.0.0.1:8898 https://ipinfo.io/json
 
 不通过 → `powershell -File scripts\campus-egress-on.ps1`，再复测；仍不通过 → **中止**，记录 `egress-not-campus`，不许换公开来源顶替。
 
+上面的 curl 只验证「代理本身」是校园出口。**还要在浏览器里再验一次**，否则会出现「门禁 200、渠道全军覆没」：
+
+```python
+ctx = p.chromium.connect_over_cdp("http://127.0.0.1:9326")
+page = ctx.contexts[0].pages[0] or ctx.contexts[0].new_page()
+print(page.evaluate("() => fetch('https://ipinfo.io/json').then(r => r.json())"))
+# 必须命中 202.113. 或 AS4538；否则说明这个浏览器没挂 8898
+```
+
+2026-12-11 的 `ok=5/18` 就是这么来的：curl 门禁通过，但抓取用的浏览器/客户端没走 8898，失败码清一色 `403 + Just a moment`。
+
 ## 3. 起浏览器与 sink
 
 ```powershell

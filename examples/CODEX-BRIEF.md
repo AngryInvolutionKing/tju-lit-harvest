@@ -15,9 +15,12 @@
 
 ## 硬规则
 
-1. **出口门禁**：任何抓取前先 `curl -s -m 10 -x http://127.0.0.1:8898 https://ipinfo.io/json`，必须同时出现 `202.113.` 与 `AS4538`。
-   502 / 超时 / 连不上都不算结论：先 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\campus-egress-on.ps1` 自愈再复测。
-   仍不通过 → 整轮中止，记 `egress-not-campus`，**禁止用 arXiv / 开放获取 / 任何公开镜像顶替订阅渠道**。
+1. **出口门禁（两层，缺一不可）**：
+   - 代理侧：`curl -s -m 10 -x http://127.0.0.1:8898 https://ipinfo.io/json` 必须同时出现 `202.113.` 与 `AS4538`。
+   - **浏览器侧**：在你实际要用的浏览器上下文里 `page.evaluate(() => fetch('https://ipinfo.io/json').then(r => r.json()))`，同样必须命中 `202.113.` / `AS4538`。curl 通过但浏览器不通过 = 浏览器没挂 `--proxy-server`，此时跑渠道只会得到一片 `403 + Just a moment`（2026-12-11 的 `ok=5/18` 就是这么来的）。
+   - 502 / 超时 / 连不上都不算结论：先 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\campus-egress-on.ps1` 自愈再复测。
+   - 仍不通过 → 整轮中止，记 `egress-not-campus`，**禁止用 arXiv / 开放获取 / 任何公开镜像顶替订阅渠道**。
+1b. **只用浏览器取字节**：落地页必须用浏览器打开，禁止 `curl` / `requests` 抓落地页（TLS 指纹会直接 403）；PDF 用页内 `fetch` 或 `ctx.request.get`，不要 curl 硬拉。
 2. 遇验证码、滑块、`Just a moment` 超过 90 秒、要求登录：**停手记录**，不要破解、不要重试超过两次。
 3. 只有「完整字节 + `%PDF-` 头 + 末尾 `%%EOF`」三样齐全才记 `ok`。
 4. curl 403 / 202 / HTML 只是「这条路径的结果」，不能写成「渠道不可用」。

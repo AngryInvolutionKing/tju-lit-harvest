@@ -12,6 +12,7 @@
 
 - 不建/改计划任务；不停 `8898`；不断开 Wi-Fi；不改台账（如 `MANIFEST.tsv`）；不动系统代理与默认路由。
 - 不绕过人机验证/滑块/Cloudflare 挑战：遇到就停手记录。
+- 落地页**必须用浏览器打开**，禁止用 `curl` / `requests` 抓落地页（Cloudflare 按 TLS 指纹直接 403，与出口 IP 无关）。
 - 大文件不要 base64 回传，统一走 sink。
 
 **① 门禁（先做，任一不满足整轮中止）**
@@ -21,6 +22,15 @@ netsh wlan show interfaces                     # SSID=tjuwlan, State=connected
 curl -s -m 10 -x http://127.0.0.1:8898 https://ipinfo.io/json
 # 必须同时命中 "ip": "202.113. 与 AS4538
 ```
+
+curl 这步只能证明**代理本身**是校园出口，不能证明浏览器用了它。第二步必须在**你要用的那个浏览器上下文里**再验一次：
+
+```js
+// Playwright 里执行；返回值必须含 202.113. 或 AS4538
+await page.evaluate(() => fetch('https://ipinfo.io/json').then(r => r.json()))
+```
+
+浏览器侧出口不对 → 整轮中止，记 `egress-not-campus`（2026-12-11 那次 `ok=5/18` 就是浏览器没挂代理，失败码全是 `403 + Just a moment`）。
 
 502 / 超时不算结论：先跑 `scripts\campus-egress-on.ps1`（最多等 25 s）再复测；仍不行 → 结论写 `egress-not-campus`，附 netsh 原文与 curl 状态码，禁止退回公开镜像。
 

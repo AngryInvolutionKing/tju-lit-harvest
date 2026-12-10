@@ -67,3 +67,19 @@
 - `scripts/pw_interact.py`：需要交互的站点（接受条款、等 Cloudflare、`expect_download`）。
 - `scripts/pw_retry.py`：单站定向重试（Karger 的 `article-pdf` 等）。
 
+## 每日精选执行口径
+
+2026-12-11 计划更新。每日目标是 10 篇通过完整性校验且跨期去重的论文。下表沿用上方实测结论，本次仅更新调度规则。
+
+| 渠道 | 结果 | 字节 | 失败码 | 证据 URL |
+|---|---|---:|---|---|
+| arXiv | 历史实测成功，每日禁用 | 5,810,238 | — | https://arxiv.org/pdf/ |
+| RSS | 历史实测成功，每日禁用 | 35,586,264 | — | https://www.roboticsproceedings.org/ |
+| RSC | 排除出每日任务 | — | `needs-login`（历史实测） | https://pubs.rsc.org/institutional-login |
+
+轮换顺序为 SpringerLink、IOP、Nature、ACS、Emerald、CUP、Science、ACM、APS、ASCE、AIAA、ASME、De Gruyter、AIP、Wiley、Karger、IEEE、ScienceDirect。首次接续 ASCE。各站每期优先贡献一篇，满 10 篇停止，下期从最后尝试站的下一站继续。未满时最多走完一轮，按实收记录。arXiv、RSS、RSC 与其他池外来源不补位。
+
+门禁要求代理返回 HTTP 200，且 IP 以 `202.113.` 开头、ASN 为 `AS4538`。MCP 的 `ok` 为辅助字段，缺 HTTP 状态时用代理 curl 核验。首检失败时，以进程内 `LIT_CAMPUS_ADAPTER=WLAN 6` 设置运行一次 `scripts/campus-egress-on.ps1`，然后复验。复验失败则报 `egress-not-campus` 并中止整轮。
+
+每天用新候选和独立输出目录。主路径优先 tju-lit 的 `fetch_pdf`，或用支持 `--in` 的 `tools/pw_harvest.py`。当前 `pw_patterns.py` 与 `pw_interact.py` 带内置历史样本，不能直接作为动态名单的兜底；逐篇核对官方 PDF 入口或正常下载控件。遇验证或登录墙停止该路径，保留失败码、证据 URL 和阻断步骤，并在对话说明。PDF 文件头与末尾需分别通过 `%PDF-` 和 `%%EOF` 校验。
+
