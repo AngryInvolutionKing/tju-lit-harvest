@@ -116,11 +116,33 @@
 | `tools/pdf_sink.mjs` | 本地落盘 `:8899`，校验 `%PDF-` 后写文件 |
 | `tools/cdp_fetch_pdf.mjs` | 裸 CDP：预热落地页 → 页内 fetch → sink |
 | `tools/channel_probe{,3}.mjs` | 裸 CDP：逐渠道探测与证据输出 |
-| `tools/pw_harvest.py` | Playwright：落地页 → 候选 PDF → 页内 fetch / 下载，支持批量与 `--only` |
+| `tools/pw_harvest.py` | Playwright：落地页 → 候选 PDF → 页内 fetch / 下载，支持批量与 `--only`；**`--resume` 跳过 `<outdir>/done.json` 里已成功的站** |
 | `tools/pw_patterns.py` | Playwright：显式 URL 模板兜底（Science / IEEE / AIP / Wiley / Karger …） |
 | `tools/pw_interact.py` | Playwright：点按钮、接受条款、等 Cloudflare、接 `download` 事件 |
 | `tools/pw_retry.py` | 单站重试样板（改 URL 即用） |
 | `tools/session_snapshot.py` | 保存 / 注入机构登录态 cookie（含 `expires=-1` 的 session cookie） |
+| `tools/mcp_server.py` | **MCP server（stdio）**：`check_egress` / `fetch_pdf` / `restore_session` / `list_channels`，供 Codex、Claude Desktop 等直接调用 |
+
+## 给 AI 直接调（MCP）
+
+```powershell
+# Codex
+codex mcp add tju-lit -- python C:\path\to\tju-lit-harvest\tools\mcp_server.py
+
+# Claude Desktop / 其他客户端（JSON）
+# {"mcpServers":{"tju-lit":{"command":"python","args":["C:\\path\\to\\tools\\mcp_server.py"]}}}
+```
+
+工具语义：
+
+| 工具 | 参数 | 返回 |
+|---|---|---|
+| `check_egress` | `port`（默认 8898） | `{ok, ip, org, exit}`，`ok` 要求 `202.113.*` 或 `AS4538` |
+| `fetch_pdf` | `doi`、`site?`、`port`（默认 9326）、`outdir` | 渠道行 `{site, status, bytes, file, ms}`，`ok` 只给 `%PDF-` 完整文件 |
+| `restore_session` | `port`（默认 9327）、`path` | 注入 cookie 的结果 |
+| `list_channels` | — | `examples/channels.json` 里的渠道名与数量 |
+
+已实测：`initialize` → `tools/list` → `fetch_pdf(10.1007/s10586-023-04231-3)` 返回 `ok / 1,857,050 B`；`check_egress` 返回 `202.113.185.35 / AS4538`。
 
 ## 机构登录态（需要人做一次，之后可复用）
 

@@ -97,3 +97,23 @@ python tools\session_snapshot.py list --port 9327 --domain pubs.rsc.org   # 确�
 ```
 
 取 PDF 用文章页里的 `rscj.silverchair-cdn.com/...pdf` 签名链接（`ctx.request.get` 即可）。`sessions/` 已在 `.gitignore`，不要提交登录态。
+
+## 断点续跑（`--resume`）
+
+`pw_harvest.py` 每成功一个站就把 `{site: {bytes, file}}` 写进 `<outdir>/done.json`；重跑时加 `--resume` 会直接跳过，只补失败的：
+
+```powershell
+python tools\pw_harvest.py --port 9326 --in lanes\lane1.json --outdir out --resume
+# 输出里 status=skipped 的即已存在，DONE 行会分别给 ok / skipped
+```
+
+`done.json` 只记录状态为 `ok`（`%PDF-` 完整落盘）的站；失败站不会被记住，下一轮自动重试。
+
+## MCP 调用（给 AI 客户端）
+
+```powershell
+codex mcp add tju-lit -- python C:\path\to\tju-lit-harvest\tools\mcp_server.py
+```
+
+之后 AI 可直接调 `check_egress`（门禁）、`fetch_pdf(doi)`（取单篇）、`restore_session`（注入登录态）、`list_channels`。
+MCP server 是手写 stdio JSON-RPC（无第三方依赖），日志只写 stderr，工具异常以 `isError` 返回、不崩服务。

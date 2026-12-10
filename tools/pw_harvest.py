@@ -154,13 +154,26 @@ def main():
     ap.add_argument("--in", dest="infile", required=True)
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--only", default="")
+    ap.add_argument("--resume", action="store_true",
+                    help="skip sites already recorded ok in <outdir>/done.json")
     args = ap.parse_args()
     os.makedirs(args.outdir, exist_ok=True)
 
     chans = json.load(open(args.infile, encoding="utf-8"))
+    if isinstance(chans, dict):
+        chans = [chans]
     only = [s.strip() for s in args.only.split(",") if s.strip()]
     if only:
         chans = [c for c in chans if c.get("name") in only]
+
+    done_path = os.path.join(args.outdir, "done.json")
+    done = {}
+    if args.resume and os.path.exists(done_path):
+        try:
+            done = json.load(open(done_path, encoding="utf-8"))
+        except Exception:
+            done = {}
+        print("RESUME loaded %d completed sites" % len(done), flush=True)
 
     rows = []
     with sync_playwright() as p:
@@ -172,6 +185,13 @@ def main():
             name, landing = ch.get("name"), ch.get("url")
             row = {"site": name, "port": args.port, "landing": landing}
             t0 = time.time()
+            prev = done.get(name) if isinstance(done, dict) else None
+            if prev and prev.get("file") and os.path.exists(prev.get("file")):
+                row.update(status="skipped", bytes=prev.get("bytes", 0), file=prev.get("file"))
+                rows.append(row)
+                print(json.dumps(row, ensure_ascii=False), flush=True)
+                page.close()
+                continue
             if not landing:
                 row["status"] = "no-url"
                 rows.append(row)
@@ -205,6 +225,14 @@ def main():
                     with open(path, "wb") as fh:
                         fh.write(data)
                     row.update(status="ok", bytes=len(data), file=path)
+                    if isinstance(done, dict):
+                        done[name] = {"bytes": len(data), "file": path}
+                        try:
+                            tmp = done_path + ".tmp"
+                            json.dump(done, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+                            os.replace(tmp, done_path)
+                        except Exception:
+                            pass
                 else:
                     row.setdefault("status", "no-bytes")
             except Exception as error:
@@ -226,7 +254,8 @@ def main():
     out = os.path.join(args.outdir, "pw-%d-%s.json" % (args.port, time.strftime("%H%M%S")))
     json.dump(rows, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     ok = sum(1 for r in rows if r.get("status") == "ok")
-    print("DONE port=%d ok=%d/%d" % (args.port, ok, len(rows)))
+    skipped = sum(1 for r in rows if r.get("status") == "skipped")
+    print("DONE port=%d ok=%d/%d skipped=%d" % (args.port, ok, len(rows), skipped))
 
 
 if __name__ == "__main__":

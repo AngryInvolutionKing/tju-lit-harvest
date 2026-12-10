@@ -56,3 +56,25 @@ python tools\pw_interact.py --port 9328 --outdir tmp\pdftest\run
 - Science / Wiley / AIP：`?download=true` 与 `pdfdirect` 往往决定成功。
 - RSC：先完成一次 CARSI 登录（用 `docs/SETUP.md` 的步骤），再取页面里的 `rscj.silverchair-cdn.com/...pdf` 签名链接。
 - 大文件不要 base64 回传；统一写盘。
+
+## 两种调用方式（任选）
+
+**A. 命令行**（本文件默认）
+
+```powershell
+python tools\session_snapshot.py restore --port 9327 --in sessions\rsc.json   # 有机构登录态时
+python tools\pw_harvest.py --port 9326 --in lanes\lane1.json --outdir out --resume
+python tools\pw_patterns.py --port 9327 --in lanes\lane2.json --outdir out --batch A
+python tools\pw_interact.py --port 9328 --in lanes\lane3.json --outdir out
+```
+
+`--resume` 会跳过 `<outdir>/done.json` 里已成功的站，只补失败的；`done.json` 只记 `ok` 的站。
+
+**B. MCP**（AI 客户端可直接调）
+
+```powershell
+codex mcp add tju-lit -- python C:\path\to\tju-lit-harvest\tools\mcp_server.py
+```
+
+工具：`check_egress()`（门禁）、`fetch_pdf(doi)`（单篇取字节）、`restore_session()`（注入登录态）、`list_channels()`。
+返回的 `status=ok` 才代表 `%PDF-` 完整落盘，其余按失败码记录。
