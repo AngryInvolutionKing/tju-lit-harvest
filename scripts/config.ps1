@@ -14,6 +14,14 @@ $CampusAsn      = if ($env:LIT_CAMPUS_ASN)     { $env:LIT_CAMPUS_ASN }     else 
 $EnvPython      = if ($env:LIT_PYTHON) { $env:LIT_PYTHON } else { 'python' }
 $EgressPort     = if ($env:LIT_EGRESS_PORT) { [int]$env:LIT_EGRESS_PORT } else { 8898 }
 
+# Managed Edge instances used for PDF fetching, and the scheduled task that starts
+# them (see docs/RUNBOOK.md). The warm-up run brings these up before the daily run.
+$BrowserPorts   = if ($env:LIT_BROWSER_PORTS) {
+    @($env:LIT_BROWSER_PORTS.Split(',') | ForEach-Object { [int]$_.Trim() } | Where-Object { $_ -gt 0 })
+} else { @(9326, 9327, 9328) }
+$BrowserTask    = if ($env:LIT_BROWSER_TASK) { $env:LIT_BROWSER_TASK } else { 'LiteratureBrowsers' }
+$BrowserWaitSeconds = if ($env:LIT_BROWSER_WAIT) { [int]$env:LIT_BROWSER_WAIT } else { 30 }
+
 $LogDir         = Join-Path $LitRoot 'tmp'
 $StateFile      = Join-Path $LogDir 'campus-egress.state'
 $EgressScript   = Join-Path $LitRoot 'tools\campus_egress.py'

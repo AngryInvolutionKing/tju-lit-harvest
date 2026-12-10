@@ -207,7 +207,7 @@ python tools\session_snapshot.py restore --port 9327 --in sessions\rsc.json
 |---|---|---|
 | [`docs/TUTORIAL.md`](docs/TUTORIAL.md) | 人 | 从 clone 到抓下第一篇 PDF 的逐步命令与期望输出 |
 | [`docs/SETUP.md`](docs/SETUP.md) | 人 | 网卡选型、门户登录、跃点与计划任务清单 |
-| [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | AI | 每日流程：预热 → 门禁 → 起浏览器 → 跑渠道 → 证据 → 收尾 |
+| [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | AI | 每日流程：预热（出口+浏览器）→ 门禁 → 跑渠道 → 证据 → 收尾 |
 | [`docs/CHANNELS.md`](docs/CHANNELS.md) | AI / 人 | 渠道矩阵、APS 刊代码映射、失败码表 |
 
 ## 配置项

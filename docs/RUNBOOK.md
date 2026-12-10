@@ -10,10 +10,15 @@
 
 ```powershell
 schtasks /run /tn LitWarmup          # 或手动：powershell -File scripts\lit-warmup.ps1
-Get-Content tmp\lit-warmup.log -Tail 3
+Get-Content tmp\lit-warmup.log -Tail 5
 ```
 
-日志出现 `warmup OK` + `202.113.x` 即可。
+预热一次做两件事，最后一行给出结论：
+
+- **浏览器**：`browsers missing=...` → `browsers ready=9326,9327,9328`。端口没在听就自动 `schtasks /run /tn LiteratureBrowsers` 把三台托管 Edge 拉起来，一般 10 秒内就绪；profile 是持久的，重启浏览器不需要重新登录。
+- **校园出口**：`egress already OK ...`，或 `egress started nic=... src=172.18.x ...`。前者表示 `8898` 已经是 `202.113.*`，后者表示刚用 `tools/campus_egress.py` 重绑到当前 WLAN 地址。
+
+日志出现 `warmup OK (browsers + egress)` 即可。脚本用 `netstat` + .NET 探测端口和 IP：`Get-NetTCPConnection` / `Get-NetIPAddress` 走 WMI，在这类机器上单次可能几十秒，不要换回去。
 
 ## 2. 门禁（每次跑批都做）
 
