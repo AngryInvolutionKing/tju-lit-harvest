@@ -42,6 +42,8 @@
 3. 逐渠道取字节，按 `site | status | bytes | %PDF-` 输出证据；
 4. 只把完整文件记为 `ok`，遇验证码/403 记录后停手。
 
+依赖只有 Python 的 `playwright`（`pip install playwright`，**不需要** `playwright install`——脚本用 `connect_over_cdp` 直接接管已经开着的 Edge）。
+
 ---
 
 ## 它解决什么问题
@@ -78,24 +80,32 @@
 
 ## 渠道实测（2026-12-11，天津大学订阅）
 
-12/29 拿到完整字节；只列通过的，其余失败码见 [`docs/CHANNELS.md`](docs/CHANNELS.md)。
+**29 个渠道里 20 个能全自动拿到完整字节**（含 2 个开放渠道）。逐条取法与失败码见 [`docs/CHANNELS.md`](docs/CHANNELS.md)。
 
 | 渠道 | 取法 | 结果 |
 |---|---|---|
 | arXiv | curl 直取 | ✅ 5,810,238 B |
+| RSS | 直链 PDF | ✅ 35,586,264 B |
 | SpringerLink | 详情页 `citation_pdf_url` | ✅ 1,857,050 B |
 | IOP | `/article/<DOI>/pdf` | ✅ 3,050,240 B |
 | Nature | 文章页 `.pdf` | ✅ 194,047 B |
 | ACS | 详情页 `article-pdf` | ✅ 770,210 B |
 | Emerald | 详情页 `article-pdf` | ✅ 69,644 B |
 | CUP | Cambridge Core 页内 PDF | ✅ 3,314,420 B |
-| Science | `science.org/doi/pdf/<DOI>` | ✅ 883,758 B |
+| Science | `/doi/pdf/<DOI>?download=true` | ✅ 883,753 B |
 | ACM | `dl.acm.org/doi/pdf/<DOI>` | ✅ 356,807 B |
 | APS | `journals.aps.org/<刊>/pdf/<DOI>`（**不要** `link.aps.org`） | ✅ 470,197 B |
 | ASCE | 详情页 `citation_pdf_url` | ✅ 1,316,056 B |
-| RSS | `roboticsproceedings.org/rss<NN>/p<NN>.pdf` | ✅ 35,586,264 B |
+| AIAA | `arc.aiaa.org/doi/pdf/<DOI>?download=true` | ✅ 2,720,386 B |
+| ASME | `citation_pdf_url` → `/article-pdf/…` | ✅ 3,861,278 B |
+| De Gruyter | `/document/doi/<DOI>/pdf` | ✅ 2,214,710 B |
+| AIP | `citation_pdf_url` → `/article-pdf/doi/…` | ✅ 3,459,490 B |
+| Wiley | `/doi/pdfdirect/<DOI>` | ✅ 629,759 B |
+| Karger | `a[href*="article-pdf"]` | ✅ 1,321,471 B |
+| IEEE | `stampPDF/getPDF.jsp?tp=&arnumber=<N>` 页内 fetch | ✅ 6,187,721 B |
+| ScienceDirect | `pdfft` 302 签名 S3 → 页内 `fetch(location.href)` | ✅ 3,868,470 B |
 
-**取不到字节的（页面能开、按钮后面没静态 PDF）**：IEEE、ScienceDirect、JSTOR、OUP、T&F、ASME、De Gruyter、Thieme、Wolters Kluwer、SPIE；**WAF 直接拦**：Wiley、RSC、AIP；**站点验证码**：Optica；**镜像跳转**：SAGE。
+**仍拿不到的 9 家**：Optica（站点验证码）、RSC（需机构 SSO，在 CARSI 列表里）、OUP（Cloudflare）、Taylor & Francis（空响应）、Thieme（返回 HTML）、Wolters Kluwer（只有 UI 按钮）、SPIE（Imperva）、SAGE（重写到 `sage.cnpereading.com` 镜像）、JSTOR（条款页后仍空 body）。
 
 ## 文档
 
