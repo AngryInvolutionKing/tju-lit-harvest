@@ -44,7 +44,7 @@ GRAB = """async (url) => {
 }"""
 
 
-def wait_ready(page, timeout_s=45):
+def wait_ready(page, timeout_s=90):
     deadline = time.time() + timeout_s
     title = ""
     while time.time() < deadline:
@@ -158,6 +158,7 @@ def main():
     ap.add_argument("--in", dest="infile", required=True)
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--only", default="")
+    ap.add_argument("--wait", type=int, default=90, help="seconds to wait for the landing page")
     ap.add_argument("--resume", action="store_true",
                     help="skip sites already recorded ok in <outdir>/done.json")
     args = ap.parse_args()
@@ -208,7 +209,7 @@ def main():
                     page.goto(landing, wait_until="commit", timeout=60000)
                 except Exception:
                     pass
-                ok, title = wait_ready(page)
+                ok, title = wait_ready(page, args.wait)
                 row["title"] = (title or "")[:70]
                 if not ok:
                     row["status"] = "captcha" if CHALLENGE.search(title or "") else "landing-blocked"

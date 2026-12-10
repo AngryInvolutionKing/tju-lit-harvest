@@ -89,6 +89,8 @@ powershell -File scripts\campus-egress-off.ps1
 | `no-pdf-link` | 用 `channel_probe3.mjs` 取 DOM 真实链接；仍无 → 记 `no-pdf-entry` |
 | 落地页 `readyState=interactive` | 别等 `complete`，直接取 `citation_pdf_url` |
 | 落地页 4–5 秒就报 `landing-blocked`、标题为空 | 大概率是导航后立刻读 DOM 撞上 `Execution context was destroyed`，不是被拦。catch 异常后继续等（≤45 s）再判死；`tools/pw_harvest.py` 已修 |
+| Karger / ACM 等到 45 秒仍是 `Just a moment...` | 挑战只是还没过完，别判死。`pw_harvest.py` 默认等待已抬到 **90 秒**（`--wait` 可调）；实测 Karger 44.6 s 过、ACM 18.6 s 过 |
+| IEEE 记 `viewer-only`（点 PDF 无下载事件） | 不要点控件。直接导航 `https://ieeexplore.ieee.org/stampPDF/getPDF.jsp?tp=&arnumber=<编号>&ref=`，抓 Document 响应体（`pw_patterns.py` 的 IEEE 模式，实测 6,187,718 B） |
 | 大文件很慢 | 不要 base64 回传，统一 sink |
 
 ## 机构登录态（RSC / CARSI）
