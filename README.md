@@ -80,12 +80,13 @@
 
 ## 渠道实测（2026-12-11，天津大学订阅）
 
-**29 个渠道里 20 个能全自动拿到完整字节**（含 2 个开放渠道）。逐条取法与失败码见 [`docs/CHANNELS.md`](docs/CHANNELS.md)。
+**29 个渠道里 21 个能拿到完整字节**（含 2 个开放渠道；RSC 需先手工做一次 CARSI 登录）。逐条取法与失败码见 [`docs/CHANNELS.md`](docs/CHANNELS.md)。
 
 | 渠道 | 取法 | 结果 |
 |---|---|---|
 | arXiv | curl 直取 | ✅ 5,810,238 B |
 | RSS | 直链 PDF | ✅ 35,586,264 B |
+| RSC | 先做一次 CARSI 登录，再取文章页的签名 PDF（`rscj.silverchair-cdn.com/...pdf?Signature=...`） | ✅ 1,812,378 B |
 | SpringerLink | 详情页 `citation_pdf_url` | ✅ 1,857,050 B |
 | IOP | `/article/<DOI>/pdf` | ✅ 3,050,240 B |
 | Nature | 文章页 `.pdf` | ✅ 194,047 B |
@@ -105,7 +106,7 @@
 | IEEE | `stampPDF/getPDF.jsp?tp=&arnumber=<N>` 页内 fetch | ✅ 6,187,721 B |
 | ScienceDirect | `pdfft` 302 签名 S3 → 页内 `fetch(location.href)` | ✅ 3,868,470 B |
 
-**仍拿不到的 9 家**：Optica（站点验证码）、RSC（需机构 SSO，在 CARSI 列表里）、OUP（Cloudflare）、Taylor & Francis（空响应）、Thieme（返回 HTML）、Wolters Kluwer（只有 UI 按钮）、SPIE（Imperva）、SAGE（重写到 `sage.cnpereading.com` 镜像）、JSTOR（条款页后仍空 body）。
+**仍拿不到的 8 家**：Optica（站点验证码）、OUP（Cloudflare）、Taylor & Francis（空响应）、Thieme（返回 HTML）、Wolters Kluwer（只有 UI 按钮）、SPIE（Imperva）、SAGE（重写到 `sage.cnpereading.com` 镜像）、JSTOR（条款页后仍空 body）。
 
 ## 文档
 
@@ -139,3 +140,5 @@ examples/   channels.json（样本表） · prompt.md（给模型的可粘贴提
 ## License
 
 MIT
+
+

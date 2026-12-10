@@ -5,7 +5,7 @@
 
 判定 PDF 的可靠方式：**导航到 PDF URL 后在页面里 `fetch(location.href)` 取 ArrayBuffer**。不要依赖 `page.on('response')` 监听——Edge 内置阅读器会吞掉或改写该响应。
 
-## 能拿到完整字节（20/29）
+## 能拿到完整字节（21/29）
 
 | 渠道 | 入口 | 取法 | 实测字节 |
 |---|---|---|---:|
@@ -27,17 +27,17 @@
 | AIP | `pubs.aip.org/<刊>/article/<...>` | 详情页 `citation_pdf_url` → `/aip/<刊>/article-pdf/doi/<DOI>/<id>/<file>.pdf` | 3,459,490 |
 | Wiley | `onlinelibrary.wiley.com/doi/<DOI>` | `/doi/pdfdirect/<DOI>` 或 `/doi/pdf/<DOI>?download=true` | 629,759 |
 | Karger | `karger.com/<刊>/article/<...>/<slug>` | `a[href*="article-pdf"]`（**不是** `/doi/pdf/`，那个 404） | 1,321,471 |
-| IEEE | `ieeexplore.ieee.org/document/<N>` | 详情页 PDF 控件 → `stampPDF/getPDF.jsp?tp=&arnumber=<N>&ref=`，页内 fetch | 6,187,721 |
+| RSC | `pubs.rsc.org/.../articlelanding/...` | **先做一次 CARSI 登录**（`pubs.rsc.org/institutional-login` → 精确选 `Tianjin University` → `idp.tju.edu.cn`）；登录后文章页的 PDF 链接指向 `rscj.silverchair-cdn.com/.../d5qo01181g.pdf?Expires=...&Signature=...` 签名 URL，取该签名 URL 即可 | 1,812,378 |`n| IEEE | `ieeexplore.ieee.org/document/<N>` | 详情页 PDF 控件 → `stampPDF/getPDF.jsp?tp=&arnumber=<N>&ref=`，页内 fetch | 6,187,721 |
 | ScienceDirect | `sciencedirect.com/science/article/pii/<PII>` | 文章页 `pdfft?md5=…&pid=…` → 302 签名 S3 → **页内 `fetch(location.href)`** | 3,868,470 |
 
 **APS 刊代码映射**：`PhysRevLett→prl`、`PhysRevD→prd`、`PhysRevB→prb`、`PhysRevC→prc`、`PhysRevE→pre`、`PhysRevResearch→prresearch`、`PhysRevApplied→prapplied`、`PRX→prx`、`PRXQuantum→prxquantum`、`PhysRevMaterials→prmaterials`、`PhysRevFluids→prfluids`、`PhysRevAccelBeams→prab`。**禁用 `link.aps.org`**（Cloudflare 挑战域）。
 
-## 仍拿不到（9/29）
+## 仍拿不到（8/29）
 
 | 渠道 | 失败码 | 证据 |
 |---|---|---|
 | Optica | `captcha` | 落地页 302 到 `opg.optica.org/captcha/<id>`，站点自建字符验证码 |
-| RSC | `needs-login` | 文章页跳到 `sso.rsc.org/connect/authorize?...`；PDF 路径返回 `no-bytes`。RSC 在 CARSI 可访问列表里，需先做机构 SSO 登录再复用会话 |
+
 | OUP | `captcha` | Cloudflare `Just a moment...`，等 90 s 不放行 |
 | Taylor & Francis | `no-bytes` | `/doi/pdf/<DOI>?download=true` 返回空响应；全文页无可点击下载控件 |
 | Thieme | `blocked-unverified` | 三个 PDF URL（http/https、带不带 `www`）都返回 `<!doctype html>` |
@@ -66,3 +66,4 @@
 - `scripts/pw_patterns.py`：显式 PDF URL 模板（解决「落地页无锚点」的站点）。
 - `scripts/pw_interact.py`：需要交互的站点（接受条款、等 Cloudflare、`expect_download`）。
 - `scripts/pw_retry.py`：单站定向重试（Karger 的 `article-pdf`、RSC 的下载参数）。
+
