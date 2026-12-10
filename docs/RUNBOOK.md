@@ -86,7 +86,7 @@ powershell -File scripts\campus-egress-off.ps1
 > 但 `pubs.rsc.org/qo/article-pdf/.../d5qo01181g.pdf` 已返回 `403 text/html`、文章页不再生成 `silverchair-cdn` 签名链接、
 > `Access provided by` 也消失。即 **RSC 会话是短 TTL**：无人值守跑批前必须人工登录一次。
 >
-> 结论：RSC 归到「跑批前人工登录」渠道；要完全无人值守，只能把它从清单剔除并记 `needs-login`。
+> 结论：**RSC 已从无人值守渠道清单剔除**（2026-12-11，用户决定），记 `needs-login`；下面步骤只在你临时需要某一篇 RSC 时手动使用。
 
 登录只能由真人完成：`pubs.rsc.org/institutional-login` → 精确选 **Tianjin University**（禁止子串匹配，别选成 Tianjin University of Science & Technology）→ 跳 `idp.tju.edu.cn` → 学号 + 密码 → 回到 RSC 看到 `Access provided by Tianjin University`。
 

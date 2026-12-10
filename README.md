@@ -80,13 +80,12 @@
 
 ## 渠道实测（2026-12-11，天津大学订阅）
 
-**29 个渠道里 21 个能拿到完整字节**（含 2 个开放渠道；RSC 需先手工做一次 CARSI 登录）。逐条取法与失败码见 [`docs/CHANNELS.md`](docs/CHANNELS.md)。
+**29 个渠道里 20 个能拿到完整字节**（含 2 个开放渠道）。RSC 需现场人工登录且服务端会话只有约 25 分钟，**已从无人值守清单剔除**（记 `needs-login`）。逐条取法与失败码见 [`docs/CHANNELS.md`](docs/CHANNELS.md)。
 
 | 渠道 | 取法 | 结果 |
 |---|---|---|
 | arXiv | curl 直取 | ✅ 5,810,238 B |
 | RSS | 直链 PDF | ✅ 35,586,264 B |
-| RSC | 先做一次 CARSI 登录，再取文章页的签名 PDF（`rscj.silverchair-cdn.com/...pdf?Signature=...`） | ✅ 1,812,378 B |
 | SpringerLink | 详情页 `citation_pdf_url` | ✅ 1,857,050 B |
 | IOP | `/article/<DOI>/pdf` | ✅ 3,050,240 B |
 | Nature | 文章页 `.pdf` | ✅ 194,047 B |
@@ -106,7 +105,7 @@
 | IEEE | `stampPDF/getPDF.jsp?tp=&arnumber=<N>` 页内 fetch | ✅ 6,187,721 B |
 | ScienceDirect | `pdfft` 302 签名 S3 → 页内 `fetch(location.href)` | ✅ 3,868,470 B |
 
-**仍拿不到的 8 家**：Optica（站点验证码）、OUP（Cloudflare）、Taylor & Francis（空响应）、Thieme（返回 HTML）、Wolters Kluwer（只有 UI 按钮）、SPIE（Imperva）、SAGE（重写到 `sage.cnpereading.com` 镜像）、JSTOR（条款页后仍空 body）。
+**仍拿不到的 9 家**：RSC（`needs-login`，会话约 25 分钟即失效，已剔除）、Optica（站点验证码）、OUP（Cloudflare）、Taylor & Francis（空响应）、Thieme（返回 HTML）、Wolters Kluwer（只有 UI 按钮）、SPIE（Imperva）、SAGE（重写到 `sage.cnpereading.com` 镜像）、JSTOR（条款页后仍空 body）。
 
 ## 工具
 
@@ -144,9 +143,9 @@ codex mcp add tju-lit -- python C:\path\to\tju-lit-harvest\tools\mcp_server.py
 
 已实测：`initialize` → `tools/list` → `fetch_pdf(10.1007/s10586-023-04231-3)` 返回 `ok / 1,857,050 B`；`check_egress` 返回 `202.113.185.35 / AS4538`。
 
-## 机构登录态（需要人做一次，之后可复用）
+## 机构登录态（临时人工，不进无人值守）
 
-RSC、JSTOR 这类站点走 CARSI / 机构登录，登录后拿到的是 **session cookie**，浏览器一关就失效。做法：
+RSC 已剔除（`needs-login`）：它的会话是 session cookie，且**服务端约 25 分钟就失效**——cookie 还在，`article-pdf` 也已 403。只有在你需要某一篇 RSC 时，才现场登录一次并立刻取 PDF。JSTOR 这类走 CARSI / 机构登录的站点同理，登录后拿到的是 **session cookie**，浏览器一关就失效。做法：
 
 ```powershell
 # 1) 人在浏览器里完成一次机构登录（见 docs/SETUP.md）

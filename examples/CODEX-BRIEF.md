@@ -24,10 +24,10 @@
 
 ## 要跑的渠道
 
-`examples/channels.json` 里有 27 家样本（site + doi）。按下面顺序：
+`examples/channels.json` 里有 12 家样本（site + doi）。按下面顺序：
 
 ```powershell
-# 0) 恢复机构登录态（若存在）
+# 0) 恢复机构登录态（可选；RSC 已剔除，仅在临时手动取 RSC 时用）
 python tools\session_snapshot.py restore --port 9327 --in sessions\rsc.json
 
 # 1) 批量：落地页 → 候选 PDF → 页内 fetch/下载
@@ -54,7 +54,7 @@ python tools\pw_interact.py --port 9328 --outdir tmp\pdftest\run
 - IEEE：PDF 在 `stampPDF/getPDF.jsp?tp=&arnumber=<N>&ref=`，用模板兜底。
 - ScienceDirect：`pdfft` 会 302 到 `pdf.sciencedirectassets.com` 的签名 URL；在页面内取，别用 curl。
 - Science / Wiley / AIP：`?download=true` 与 `pdfdirect` 往往决定成功。
-- RSC：先完成一次 CARSI 登录（用 `docs/SETUP.md` 的步骤），再取页面里的 `rscj.silverchair-cdn.com/...pdf` 签名链接。
+- RSC 已从无人值守清单剔除（`needs-login`）：会话只有约 25 分钟，cookie 活着服务端也会 403。不要尝试自动取 RSC，遇到就记 `needs-login` 跳过。
 - 大文件不要 base64 回传；统一写盘。
 
 ## 两种调用方式（任选）
@@ -62,7 +62,7 @@ python tools\pw_interact.py --port 9328 --outdir tmp\pdftest\run
 **A. 命令行**（本文件默认）
 
 ```powershell
-python tools\session_snapshot.py restore --port 9327 --in sessions\rsc.json   # 有机构登录态时
+python tools\session_snapshot.py restore --port 9327 --in sessions\rsc.json   # 仅临时手动取 RSC 时用（RSC 不在无人值守清单）
 python tools\pw_harvest.py --port 9326 --in lanes\lane1.json --outdir out --resume
 python tools\pw_patterns.py --port 9327 --in lanes\lane2.json --outdir out --batch A
 python tools\pw_interact.py --port 9328 --in lanes\lane3.json --outdir out
