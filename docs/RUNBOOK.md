@@ -78,3 +78,22 @@ powershell -File scripts\campus-egress-off.ps1
 | `no-pdf-link` | 用 `channel_probe3.mjs` 取 DOM 真实链接；仍无 → 记 `no-pdf-entry` |
 | 落地页 `readyState=interactive` | 别等 `complete`，直接取 `citation_pdf_url` |
 | 大文件很慢 | 不要 base64 回传，统一 sink |
+
+## 机构登录态（RSC / CARSI）
+
+登录只能由真人完成：`pubs.rsc.org/institutional-login` → 精确选 **Tianjin University**（禁止子串匹配，别选成 Tianjin University of Science & Technology）→ 跳 `idp.tju.edu.cn` → 学号 + 密码 → 回到 RSC 看到 `Access provided by Tianjin University`。
+
+登录后**立刻**保存 cookie（`RSCJ_SessionId` / `.AspNet.Cookies` 都是 session cookie，浏览器一关就失效）：
+
+```powershell
+python tools\session_snapshot.py save --port 9327 --out sessions\rsc.json --domain pubs.rsc.org --domain rsc.org
+```
+
+之后每次跑批前注入：
+
+```powershell
+python tools\session_snapshot.py restore --port 9327 --in sessions\rsc.json
+python tools\session_snapshot.py list --port 9327 --domain pubs.rsc.org   # 确认 RSCJ_SessionId 在
+```
+
+取 PDF 用文章页里的 `rscj.silverchair-cdn.com/...pdf` 签名链接（`ctx.request.get` 即可）。`sessions/` 已在 `.gitignore`，不要提交登录态。

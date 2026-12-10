@@ -1,0 +1,58 @@
+# 交给 Codex 的任务说明（可直接粘贴）
+
+> 复制下面整段发给 Codex。它假设仓库已 clone 到本机，且校园网/代理已可用。
+
+---
+
+你在 Windows 本机上处理「用天津大学校园网订阅身份抓取文献 PDF」的任务。仓库是 `tju-lit-harvest`（内含 tools/、scripts/、docs/、examples/）。不要重新发明流程，先读 `docs/RUNBOOK.md` 和 `docs/CHANNELS.md`。
+
+## 环境约定（已就绪，不要改）
+
+- 校园出口代理：`http://127.0.0.1:8898`（`campus_egress.py`，把上游 socket 钉到校园网卡的 `172.18.x` 源地址）。
+- 抓取用浏览器：Edge 的三个调试端口 `9326 / 9327 / 9328`，都由 `--proxy-server=http://127.0.0.1:8898` 启动；用 Playwright 的 `connect_over_cdp` 接管。
+- 落盘目录：`tmp/pdftest/<日期>/`；证据文件与 PDF 放同一目录。
+- 不要动 MANIFEST/台账；不要注册或修改计划任务；不要关闭用户正在用的浏览器，只操作上面三个端口。
+
+## 硬规则
+
+1. **出口门禁**：任何抓取前先 `curl -s -m 10 -x http://127.0.0.1:8898 https://ipinfo.io/json`，必须同时出现 `202.113.` 与 `AS4538`。
+   502 / 超时 / 连不上都不算结论：先 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\campus-egress-on.ps1` 自愈再复测。
+   仍不通过 → 整轮中止，记 `egress-not-campus`，**禁止用 arXiv / 开放获取 / 任何公开镜像顶替订阅渠道**。
+2. 遇验证码、滑块、`Just a moment` 超过 90 秒、要求登录：**停手记录**，不要破解、不要重试超过两次。
+3. 只有「完整字节 + `%PDF-` 头 + 末尾 `%%EOF`」三样齐全才记 `ok`。
+4. curl 403 / 202 / HTML 只是「这条路径的结果」，不能写成「渠道不可用」。
+
+## 要跑的渠道
+
+`examples/channels.json` 里有 27 家样本（site + doi）。按下面顺序：
+
+```powershell
+# 0) 恢复机构登录态（若存在）
+python tools\session_snapshot.py restore --port 9327 --in sessions\rsc.json
+
+# 1) 批量：落地页 → 候选 PDF → 页内 fetch/下载
+python tools\pw_harvest.py --port 9326 --in examples\channels.json --outdir tmp\pdftest\run
+
+# 2) 对第 1 步没拿到的，用显式 URL 模板兜底
+python tools\pw_patterns.py --port 9327 --outdir tmp\pdftest\run --batch A
+
+# 3) 还剩的（按钮/条款/下载语义），用交互式
+python tools\pw_interact.py --port 9328 --outdir tmp\pdftest\run
+```
+
+每个脚本都会逐行打印 JSON（`{"site":..., "status":..., "bytes":..., "file":...}`），把输出原样保留到 `tmp/pdftest/run/lane-*.log`。
+
+## 交付物
+
+1. 一张表：`渠道 | 结果 | 字节 | 失败码 | 证据 URL`，成功与失败分开。
+2. 失败按 `captcha / browser-http-403 / no-pdf-entry / viewer-only / timeout / needs-login / egress-not-campus` 分类，每条附上卡在哪一步。
+3. 把新结论补进 `docs/CHANNELS.md`（已有表格，按同样格式追加），不要改动与本次无关的行。
+4. 汇报时先说「本轮出口 IP / ASN」，再说 `ok=N/M`。
+
+## 已知坑
+
+- IEEE：PDF 在 `stampPDF/getPDF.jsp?tp=&arnumber=<N>&ref=`，用模板兜底。
+- ScienceDirect：`pdfft` 会 302 到 `pdf.sciencedirectassets.com` 的签名 URL；在页面内取，别用 curl。
+- Science / Wiley / AIP：`?download=true` 与 `pdfdirect` 往往决定成功。
+- RSC：先完成一次 CARSI 登录（用 `docs/SETUP.md` 的步骤），再取页面里的 `rscj.silverchair-cdn.com/...pdf` 签名链接。
+- 大文件不要 base64 回传；统一写盘。

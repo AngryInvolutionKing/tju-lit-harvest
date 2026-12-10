@@ -108,6 +108,34 @@
 
 **仍拿不到的 8 家**：Optica（站点验证码）、OUP（Cloudflare）、Taylor & Francis（空响应）、Thieme（返回 HTML）、Wolters Kluwer（只有 UI 按钮）、SPIE（Imperva）、SAGE（重写到 `sage.cnpereading.com` 镜像）、JSTOR（条款页后仍空 body）。
 
+## 工具
+
+| 文件 | 作用 |
+|---|---|
+| `tools/campus_egress.py` | 校园源地址绑定代理（HTTPS CONNECT + 明文 HTTP，供门户页使用） |
+| `tools/pdf_sink.mjs` | 本地落盘 `:8899`，校验 `%PDF-` 后写文件 |
+| `tools/cdp_fetch_pdf.mjs` | 裸 CDP：预热落地页 → 页内 fetch → sink |
+| `tools/channel_probe{,3}.mjs` | 裸 CDP：逐渠道探测与证据输出 |
+| `tools/pw_harvest.py` | Playwright：落地页 → 候选 PDF → 页内 fetch / 下载，支持批量与 `--only` |
+| `tools/pw_patterns.py` | Playwright：显式 URL 模板兜底（Science / IEEE / AIP / Wiley / Karger …） |
+| `tools/pw_interact.py` | Playwright：点按钮、接受条款、等 Cloudflare、接 `download` 事件 |
+| `tools/pw_retry.py` | 单站重试样板（改 URL 即用） |
+| `tools/session_snapshot.py` | 保存 / 注入机构登录态 cookie（含 `expires=-1` 的 session cookie） |
+
+## 机构登录态（需要人做一次，之后可复用）
+
+RSC、JSTOR 这类站点走 CARSI / 机构登录，登录后拿到的是 **session cookie**，浏览器一关就失效。做法：
+
+```powershell
+# 1) 人在浏览器里完成一次机构登录（见 docs/SETUP.md）
+# 2) 立刻把 cookie 存下来
+python tools\session_snapshot.py save --port 9327 --out sessions\rsc.json --domain pubs.rsc.org --domain rsc.org
+# 3) 以后每次跑批前注入回去
+python tools\session_snapshot.py restore --port 9327 --in sessions\rsc.json
+```
+
+`save` 会打印其中哪些是 session cookie。`sessions/` 已在 `.gitignore` 里——**不要把登录态提交到仓库**。
+
 ## 文档
 
 | 文档 | 读它的人 | 内容 |
