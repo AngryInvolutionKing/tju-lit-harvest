@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>TJU 文献客户端</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --text:#e6e8ee; --dim:#8b93a7; --accent:#3b82f6; --ok:#22c55e; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:12px 18px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  header .sp { flex:1; }
+  .btn { border:1px solid var(--line); background:#1e2330; color:var(--text); padding:6px 12px; border-radius:6px; cursor:pointer; font-size:13px; }
+  .btn:hover { border-color:#3a4252; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); }
+  .btn.ghost { background:transparent; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  main { display:grid; grid-template-columns:300px 1fr; height:calc(100vh - 57px); }
+  aside { border-right:1px solid var(--line); overflow:auto; padding:10px 12px; }
+  aside h2 { font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; margin:6px 0 8px; }
+  .ch { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; }
+  .ch:hover { background:#1b2030; }
+  .ch .name { flex:1; font-size:13px; }
+  .ch .badge { font-size:11px; color:var(--dim); min-width:18px; text-align:right; }
+  .ch input { width:46px; background:#0f131b; border:1px solid var(--line); color:var(--text); border-radius:4px; padding:3px 6px; font-size:12px; }
+  section { display:flex; flex-direction:column; min-width:0; }
+  .bar { display:flex; gap:8px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); }
+  .bar input[type=text] { flex:1; background:#0f131b; border:1px solid var(--line); color:var(--text); border-radius:6px; padding:7px 10px; }
+  .tablewrap { overflow:auto; flex:1; }
+  table { border-collapse:collapse; width:100%; min-width:1080px; table-layout:fixed; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { position:sticky; top:0; background:#12151c; font-size:12px; color:var(--dim); font-weight:600; z-index:1; }
+  td.title { white-space:normal; overflow-wrap:anywhere; }
+  td.title .venue { color:var(--dim); font-size:12px; margin-top:2px; }
+  td.title a { color:var(--text); text-decoration:none; cursor:pointer; }
+  td.title a:hover { color:#93c5fd; }
+  .row-actions { display:flex; gap:6px; white-space:nowrap; }
+  .tab { font-family:Consolas,monospace; font-size:12px; color:#a5b4fc; }
+  .status { font-size:12px; }
+  .status.ok { color:var(--ok); } .status.bad { color:var(--bad); } .status.dim { color:var(--dim); }
+  .row-actions { display:flex; gap:6px; }
+  .row-actions .btn { padding:3px 8px; font-size:12px; }
+  .log { padding:8px 14px; border-top:1px solid var(--line); color:var(--dim); font-size:12px; min-height:34px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .empty { padding:40px; text-align:center; color:var(--dim); }
+  @media (max-width:1240px){
+    table { min-width:700px; }
+    th:nth-child(4), td:nth-child(4), th:nth-child(5), td:nth-child(5) { display:none; }
+  }
+  .gate { font-size:12px; padding:3px 8px; border-radius:999px; border:1px solid var(--line); }
+  .gate.ok { color:var(--ok); border-color:#1f4d33; background:#0f1f17; }
+  .gate.bad { color:var(--bad); border-color:#4d2020; background:#1f1010; }
+</style>
+</head>
+<body>
+<header>
+  <h1>TJU 文献客户端</h1>
+  <span id="gate" class="gate bad">校园出口：检测中…</span>
+  <span id="summary" style="color:var(--dim);font-size:12px"></span>
+  <span class="sp"></span>
+  <button class="btn ghost" id="gateOn">重连校园网</button>
+  <button class="btn ghost" id="retryOpen">重开标签</button>
+  <button class="btn ghost" id="refresh">刷新</button>
+  <button class="btn" id="dlSel">下载选中</button>
+  <button class="btn primary" id="dlAll">批量下载全部</button>
+</header>
+<main>
+  <aside>
+    <h2>渠道（20）</h2>
+    <div id="channels"></div>
+    <div style="margin-top:12px; display:flex; gap:8px;">
+      <input id="query" type="text" placeholder="关键词（可选）" style="flex:1">
+      <button class="btn" id="fetchAll">全部获取</button>
+    </div>
+  </aside>
+  <section>
+    <div class="bar">
+      <input type="text" id="filter" placeholder="过滤标题 / 渠道…">
+      <span id="count" style="color:var(--dim);font-size:12px"></span>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th style="width:34px"><input type="checkbox" id="checkAll"></th>
+          <th style="width:110px">渠道</th>
+          <th style="width:auto">标题</th>
+          <th style="width:64px">年份</th>
+          <th style="width:110px">标签页</th>
+          <th style="width:120px">状态</th>
+          <th style="width:180px">操作</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div class="empty" id="empty">左侧点「获取」拉候选；每个候选会在托管 Edge 里开一个标签页。</div>
+    </div>
+    <div class="log" id="log">就绪。</div>
+  </section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+let state = { items: [], job: null, ports: [] };
+const selected = new Set();
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  } : {});
+  return r.json();
+}
+function setLog(t) { $('#log').textContent = t; }
+
+let gateOk = false;
+async function loadGate() {
+  try {
+    const g = await api('/api/egress');
+    gateOk = !!g.ok;
+    const el = $('#gate');
+    el.className = 'gate ' + (gateOk ? 'ok' : 'bad');
+    el.textContent = gateOk
+      ? `校园出口：${g.ip} · ${(g.org || '').replace(/^AS(\d+)/, 'AS$1')}`
+      : `校园出口未就绪${g.ip ? '（' + g.ip + '）' : ''} — 插入网卡后点「重连校园网」`;
+    $('#dlSel').disabled = !gateOk;
+    $('#dlAll').disabled = !gateOk;
+  } catch (e) { setLog('门禁检测失败：' + e); }
+}
+
+async function loadChannels() {
+  const d = await api('/api/channels');
+  const box = $('#channels');
+  box.innerHTML = '';
+  for (const ch of d.channels) {
+    const row = document.createElement('div');
+    row.className = 'ch';
+    row.innerHTML = `<span class="name">${ch.name}</span>
+      <input type="number" min="1" max="20" value="1" data-ch="${ch.name}">
+      <button class="btn" data-fetch="${ch.name}">获取</button>
+      <span class="badge" data-count="${ch.name}"></span>`;
+    box.appendChild(row);
+  }
+  box.addEventListener('click', (e) => {
+    const name = e.target.dataset.fetch;
+    if (name) fetchChannel(name);
+  });
+  applyCounts(d.counts || {});
+}
+function applyCounts(counts) {
+  document.querySelectorAll('[data-count]').forEach(el => {
+    el.textContent = counts[el.dataset.count] || '';
+  });
+}
+function countFor(name) {
+  const el = document.querySelector(`input[data-ch="${name}"]`);
+  return el ? Number(el.value || 1) : 1;
+}
+function queryValue() { return $('#query').value.trim(); }
+
+async function fetchChannel(name) {
+  setLog(`检索 ${name}…`);
+  const d = await api('/api/search', { channel: name, n: countFor(name), query: queryValue() });
+  if (d.error) { setLog('失败：' + d.error); return; }
+  setLog(`${name}：新增 ${d.added.length} 条，标签页已打开。`);
+  await refresh();
+}
+
+async function refresh() {
+  state = await api('/api/state');
+  render();
+}
+
+function statusText(it) {
+  if (it.status === 'ok') return `ok ${it.bytes ? (it.bytes/1024/1024).toFixed(2)+' MB' : ''}`;
+  if (it.status === 'open') return '标签已开';
+  if (it.status === 'listed') return '待开标签';
+  if (it.status === 'open-failed') return '标签打开失败';
+  return it.status || '';
+}
+function statusClass(it) {
+  return it.status === 'ok' ? 'ok' : (it.status === 'open-failed' ? 'bad' : 'dim');
+}
+
+function render() {
+  const tb = $('#tbody');
+  const filt = $('#filter').value.trim().toLowerCase();
+  tb.innerHTML = '';
+  const items = state.items.filter(it => !filt ||
+    (it.title || '').toLowerCase().includes(filt) ||
+    (it.channel || '').toLowerCase().includes(filt));
+  for (const it of items) {
+    const tr = document.createElement('tr');
+    const checked = selected.has(it.tabId) ? 'checked' : '';
+    tr.innerHTML = `
+      <td><input type="checkbox" data-sel="${it.tabId}" ${checked}></td>
+      <td>${it.channel}<div class="venue">${it.port}${it.tabId ? ' · ' + it.tabId : ''}</div></td>
+      <td class="title"><a data-focus="${it.tabId}" title="点击把这一页置顶">${escapeHtml(dec(it.title))}</a>
+        ${it.venue ? `<div class="venue">${escapeHtml(dec(it.venue))}</div>` : ''}</td>
+      <td>${it.year || ''}</td>
+      <td class="tab">${it.port}${it.tabId ? ' · ' + it.tabId : ''}</td>
+      <td><span class="status ${statusClass(it)}">${statusText(it)}</span></td>
+      <td><div class="row-actions">
+        <button class="btn" data-focus="${it.tabId}">置顶</button>
+        <button class="btn" data-drop="${it.tabId}">筛掉</button>
+        <button class="btn" data-dl-one="${it.tabId}">下载</button>
+      </div></td>`;
+    tb.appendChild(tr);
+  }
+  $('#empty').style.display = items.length ? 'none' : 'block';
+  const okCount = state.items.filter(i => i.status === 'ok').length;
+  $('#summary').textContent = `共 ${state.items.length} 条 · 已下载 ${okCount} · 选中 ${selected.size}`;
+  $('#count').textContent = `${items.length} 行`;
+  applyCounts(state.items.reduce((a, i) => (a[i.channel] = (a[i.channel] || 0) + 1, a), {}));
+  if (state.job && state.job.running) setLog('下载中… ' + (state.job.line || ''));
+}
+
+function dec(s) {
+  return (s || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+}
+function escapeHtml(s) {
+  return (s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ---- events
+document.addEventListener('click', async (e) => {
+  const f = e.target.dataset.focus;
+  const d = e.target.dataset.drop;
+  const one = e.target.dataset.dlOne;
+  if (f) { await api('/api/focus', { tabId: f }); setLog('已置顶 ' + f); }
+  if (d) {
+    const it = state.items.find(x => x.tabId === d);
+    await api('/api/drop', { tabId: d });
+    selected.delete(d);
+    setLog(`已筛掉：${it ? it.title.slice(0, 40) : d}`);
+    await refresh();
+  }
+  if (one) {
+    setLog('下载 1 篇…');
+    const res = await api('/api/download', { tabIds: [one] });
+    setLog(res.error ? res.error : `完成 ok=${res.ok}/${res.total} → ${res.outdir}`);
+    await refresh();
+  }
+});
+document.addEventListener('change', (e) => {
+  const s = e.target.dataset.sel;
+  if (s) { e.target.checked ? selected.add(s) : selected.delete(s); render(); }
+});
+$('#checkAll').addEventListener('change', (e) => {
+  selected.clear();
+  if (e.target.checked) state.items.forEach(i => selected.add(i.tabId));
+  render();
+});
+$('#refresh').addEventListener('click', async () => { await refresh(); setLog('已刷新。'); });
+$('#gateOn').addEventListener('click', async () => {
+  setLog('正在连接校园网（WLAN 6 / tjuwlan）…');
+  const g = await api('/api/egress-on', { adapter: 'WLAN 6' });
+  setLog(g.ok ? `校园出口就绪：${g.ip}` : ('连接失败：' + (g.error || '出口仍未通过门禁')));
+  await loadGate();
+});
+$('#retryOpen').addEventListener('click', async () => {
+  setLog('重开标签…');
+  const r = await api('/api/retry-open', {});
+  setLog(`重试 ${r.retried} 条，成功 ${r.opened} 条`);
+  await refresh();
+});
+$('#filter').addEventListener('input', render);
+$('#fetchAll').addEventListener('click', async () => {
+  const names = [...document.querySelectorAll('input[data-ch]')].map(i => i.dataset.ch);
+  for (const n of names) await fetchChannel(n);
+  setLog('全部渠道已拉取。');
+});
+$('#dlSel').addEventListener('click', async () => {
+  const ids = [...selected];
+  if (!ids.length) { setLog('先勾选条目，或用「批量下载全部」。'); return; }
+  setLog(`下载 ${ids.length} 篇…`);
+  const res = await api('/api/download', { tabIds: ids });
+  setLog(res.error ? res.error : `完成 ok=${res.ok}/${res.total} → ${res.outdir}`);
+  await refresh();
+});
+$('#dlAll').addEventListener('click', async () => {
+  setLog('批量下载全部…');
+  const res = await api('/api/download', {});
+  setLog(res.error ? res.error : `完成 ok=${res.ok}/${res.total} → ${res.outdir}`);
+  await refresh();
+});
+
+loadChannels().then(refresh);
+loadGate();
+setInterval(loadGate, 5000);
+setInterval(async () => { if (state.job && state.job.running) await refresh(); }, 1500);
+</script>
+</body>
+</html>
