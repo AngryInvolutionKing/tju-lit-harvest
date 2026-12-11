@@ -204,6 +204,44 @@ def close_tab(tab_id):
     return True
 
 
+def check_egress(port=8898):
+    """第一层门禁：curl 显式走本地校园代理，必须 202.113.* + AS4538。
+
+    ipinfo 有时限流（429 / 空 body），所以退回 ipinfo.io/ip + ip-api.com 查 ASN。
+    """
+    proxy = f"http://127.0.0.1:{port}"
+
+    def curl(url, timeout="12"):
+        out = subprocess.run(
+            ["curl.exe", "-s", "-m", timeout, "-x", proxy, url],
+            capture_output=True, text=True, timeout=25)
+        return (out.stdout or "").strip()
+
+    ip = org = None
+    try:
+        data = json.loads(curl("https://ipinfo.io/json") or "{}")
+        if isinstance(data, dict):
+            ip = str(data.get("ip") or "") or None
+            org = str(data.get("org") or "") or None
+    except Exception:
+        pass
+
+    if not ip:
+        try:
+            ip = curl("https://ipinfo.io/ip") or None
+        except Exception:
+            ip = None
+    if not org and ip:
+        try:
+            info = json.loads(curl(f"http://ip-api.com/json/{ip}?fields=as,isp,country") or "{}")
+            org = str(info.get("as") or info.get("isp") or "") or None
+        except Exception:
+            org = None
+
+    ok = bool(ip and ip.startswith("202.113.") and org and "AS4538" in org)
+    return {"ok": ok, "ip": ip, "org": org, "port": port}
+
+
 # ---------------------------------------------------------------- 检索
 def crossref(prefix, rows, query):
     q = urllib.parse.urlencode({
@@ -366,6 +404,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": focus_tab(body.get("tabId"))})
             if path == "/api/drop":
                 return self._send(200, self.api_drop(body))
+            if path == "/api/clear":
+                return self._send(200, self.api_clear(body))
             if path == "/api/download":
                 return self._send(200, self.api_download(body))
             if path == "/api/open":
@@ -474,6 +514,18 @@ class Handler(BaseHTTPRequestHandler):
         gate["adapter"] = adapter
         gate["script_tail"] = tail
         return gate
+
+    def api_clear(self, body):
+        only_failed = bool(body.get("onlyFailed"))
+        with LOCK:
+            if only_failed:
+                keep = [it for it in STATE["items"] if it.get("status") == "ok"]
+            else:
+                keep = []
+            removed = len(STATE["items"]) - len(keep)
+            STATE["items"] = keep
+        save_state()
+        return {"removed": removed}
 
     def api_drop(self, body):
         tab_id = body.get("tabId")

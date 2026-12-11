@@ -67,6 +67,8 @@
   <button class="btn ghost" id="gateOn">重连校园网</button>
   <button class="btn ghost" id="retryOpen">重开标签</button>
   <button class="btn ghost" id="refresh">刷新</button>
+  <button class="btn ghost" id="clearFailed">清除失败</button>
+  <button class="btn ghost" id="clearAll">清空列表</button>
   <button class="btn" id="dlSel">下载选中</button>
   <button class="btn primary" id="dlAll">批量下载全部</button>
 </header>
@@ -257,6 +259,16 @@ $('#checkAll').addEventListener('change', (e) => {
   render();
 });
 $('#refresh').addEventListener('click', async () => { await refresh(); setLog('已刷新。'); });
+$('#clearFailed').addEventListener('click', async () => {
+  const r = await api('/api/clear', { onlyFailed: true });
+  setLog(`已清除 ${r.removed} 条失败记录。`);
+  await refresh();
+});
+$('#clearAll').addEventListener('click', async () => {
+  const r = await api('/api/clear', { onlyFailed: false });
+  setLog(`已清空 ${r.removed} 条。`);
+  await refresh();
+});
 $('#gateOn').addEventListener('click', async () => {
   setLog('正在连接校园网（WLAN 6 / tjuwlan）…');
   const g = await api('/api/egress-on', { adapter: 'WLAN 6' });
