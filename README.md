@@ -56,6 +56,8 @@ A 和 B 的本质一样：**让默认路由留在热点，另外给校园网一�
 
 依赖只有 Python 的 `playwright`（`pip install playwright`，**不需要** `playwright install`——脚本用 `connect_over_cdp` 直接接管已经开着的 Edge）。
 
+> 想直接照搬作者每天跑 10 篇的那套完整约束（两层门禁、18 家轮换游标、补充材料甄别、Obsidian 归档口径），见 [`examples/CODEX-PROMPT-daily-10.md`](examples/CODEX-PROMPT-daily-10.md)：那是本机提示词原文，路径与适配器名按机器替换即可。
+
 ---
 
 ## 它解决什么问题
@@ -209,6 +211,7 @@ python tools\session_snapshot.py restore --port 9327 --in sessions\rsc.json
 | [`docs/SETUP.md`](docs/SETUP.md) | 人 | 网卡选型、门户登录、跃点与计划任务清单 |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | AI | 每日流程：预热（出口+浏览器）→ 门禁 → 跑渠道 → 证据 → 收尾 |
 | [`docs/CHANNELS.md`](docs/CHANNELS.md) | AI / 人 | 渠道矩阵、APS 刊代码映射、失败码表 |
+| [`examples/CODEX-PROMPT-daily-10.md`](examples/CODEX-PROMPT-daily-10.md) | AI | 作者每天跑 10 篇的完整提示词原文（两层门禁 / 18 家轮换 / 归档口径） |
 
 ## 配置项
 
