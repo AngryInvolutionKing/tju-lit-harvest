@@ -15,11 +15,13 @@ import argparse
 import datetime as dt
 import glob
 import html
-import jsonimport os
+import json
+import os
 import re
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -59,6 +61,8 @@ LOCK = threading.Lock()
 STATE = {"items": [], "seq": 0, "job": None}
 PAGES = {}          # tabId -> playwright Page
 BROWSERS = {}       # port -> (playwright, browser, context)
+
+
 
 PORTS = [9326, 9327, 9328]
 
@@ -106,100 +110,98 @@ def load_state():
         log("load_state failed", e)
 
 
-# ---------------------------------------------------------------- Playwright
-def get_context(port):
-    """连接一台托管 Edge，返回 (context, page_count)。"""
-    from playwright.sync_api import sync_playwright
-    if port not in BROWSERS:
-        pw = sync_playwright().start()
-        browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
-        ctx = browser.contexts[0] if browser.contexts else browser.new_context()
-        BROWSERS[port] = (pw, browser, ctx)
-        log(f"attached {port}")
-    return BROWSERS[port][2]
+# ------------------------------------------------- 标签页（CDP HTTP，无线程问题）
+def cdp_json(port, path, method="GET", timeout=15):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/{path.lstrip('/')}", method=method)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        body = r.read().decode("utf-8", "replace")
+    return json.loads(body) if body.strip() else {}
 
 
-def check_egress(port=8898):
-    """第一层门禁：curl 显式走本地校园代理，必须 202.113.* + AS4538。"""
+def cdp_targets(port):
     try:
-        out = subprocess.run(
-            ["curl.exe", "-s", "-m", "10", "-x", f"http://127.0.0.1:{port}", "https://ipinfo.io/json"],
-            capture_output=True, text=True, timeout=20)
-        data = json.loads(out.stdout or "{}")
-        if not isinstance(data, dict):
-            data = {}
-    except Exception as e:
-        return {"ok": False, "ip": None, "org": None, "error": str(e), "port": port}
-    ip = str(data.get("ip") or "")
-    org = str(data.get("org") or "")
-    ok = ip.startswith("202.113.") and "AS4538" in org
-    return {"ok": ok, "ip": ip or None, "org": org or None, "port": port}
+        data = cdp_json(port, "json/list")
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
 
 
-def open_tab(port, url):
-    ctx = get_context(port)
-    page = ctx.new_page()
-    try:
-        page.goto(url, wait_until="commit", timeout=45000)
-    except Exception as e:  # 页面慢不代表失败，标签已经开了
-        log(f"goto warn {url}: {type(e).__name__}")
-    return page
+def open_tab(port, url, attempts=3):
+    """用 CDP 的 /json/new 开标签页，返回 target（含 id 与 port）。"""
+    last = None
+    for i in range(attempts):
+        try:
+            target = cdp_json(port, "json/new?" + urllib.parse.quote(url, safe=""), method="PUT", timeout=20)
+            if target.get("id"):
+                target["port"] = port
+                return target
+            last = RuntimeError("no target id")
+        except Exception as e:
+            last = e
+        time.sleep(0.8 + i)
+    raise last if last else RuntimeError("open tab failed")
 
 
 def focus_tab(tab_id):
-    page = PAGES.get(tab_id)
-    if not page:
+    target = PAGES.get(tab_id)
+    if not target:
         return False
+    port = target.get("port")
+    tid = target.get("id")
     try:
-        page.bring_to_front()
+        cdp_json(port, f"json/activate/{tid}", timeout=8)
     except Exception:
         pass
-    # 把 Edge 窗口也提到前台（按标题匹配）
+    # 再把 Edge 窗口提到前台（按标签标题匹配窗口标题）
     try:
-        import ctypes
-        from ctypes import wintypes
-        user32 = ctypes.windll.user32
         title = ""
-        try:
-            title = page.title()
-        except Exception:
-            pass
-        needle = title[:40].lower()
-        found = []
-
-        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        def cb(hwnd, _):
-            if not user32.IsWindowVisible(hwnd):
-                return True
-            n = user32.GetWindowTextLengthW(hwnd)
-            if n <= 0:
-                return True
-            buf = ctypes.create_unicode_buffer(n + 1)
-            user32.GetWindowTextW(hwnd, buf, n + 1)
-            t = buf.value.lower()
-            if "edge" in t and (not needle or needle in t):
-                found.append(hwnd)
-            return True
-
-        user32.EnumWindows(cb, 0)
-        if found:
-            user32.ShowWindow(found[0], 9)      # SW_RESTORE
-            user32.SetForegroundWindow(found[0])
-            return True
-        if needle:
-            return True
+        for t in cdp_targets(port):
+            if t.get("id") == tid:
+                title = t.get("title") or ""
+                break
+        raise_edge_window(title)
     except Exception as e:
         log("focus warn", e)
     return True
 
 
+def raise_edge_window(title):
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    needle = (title or "")[:40].lower()
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def cb(hwnd, _):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        n = user32.GetWindowTextLengthW(hwnd)
+        if n <= 0:
+            return True
+        buf = ctypes.create_unicode_buffer(n + 1)
+        user32.GetWindowTextW(hwnd, buf, n + 1)
+        t = buf.value.lower()
+        if "edge" in t and (not needle or needle in t):
+            found.append(hwnd)
+        return True
+
+    user32.EnumWindows(cb, 0)
+    if found:
+        user32.ShowWindow(found[0], 9)        # SW_RESTORE
+        user32.SetForegroundWindow(found[0])
+    return bool(found)
+
+
 def close_tab(tab_id):
-    page = PAGES.pop(tab_id, None)
-    if page:
-        try:
-            page.close()
-        except Exception:
-            pass
+    target = PAGES.pop(tab_id, None)
+    if not target:
+        return False
+    try:
+        cdp_json(target.get("port"), f"json/close/{target.get('id')}", timeout=8)
+    except Exception:
+        pass
+    return True
 
 
 # ---------------------------------------------------------------- 检索
@@ -404,12 +406,14 @@ class Handler(BaseHTTPRequestHandler):
                     for it in STATE["items"]:
                         if it["tabId"] == item["tabId"]:
                             it["status"] = "open"
+                            it["error"] = None
             except Exception as e:
                 log("open tab failed", item["doi"], e)
                 with LOCK:
                     for it in STATE["items"]:
                         if it["tabId"] == item["tabId"]:
                             it["status"] = "open-failed"
+                            it["error"] = f"{type(e).__name__}: {e}"[:300]
         with LOCK:
             snapshot = [dict(it) for it in STATE["items"]]
         save_state()
@@ -527,5 +531,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
