@@ -166,3 +166,20 @@ python tools\campus_egress.py --interface <ifIndex> --source 172.18.x.x --port 8
 
 `scripts\lit-campus.ps1` 默认走 iface-only；只有加 `-LegacyRouting` 才会切换默认路由（跃点 5/100），
 那种情况下 `campus-off` 会把跃点还原。内置 Wi-Fi（WLAN）全程不参与，也不改它的 SSID 或状态。
+
+## 出口优先级策略（本机，2026-12-12）
+
+`C:\Users\zhang\Documents\dsh-workspace\scripts\lit-campus.ps1 -Mode priority` 由 `LitCampusGuard` 每 10 分钟执行一次，固定三件事：
+
+| 出口 | 适配器 | 接口跃点 | 说明 |
+|---|---|---|---|
+| USB 共享（手机拖线上网） | `以太网 5`（RNDIS） | **5** | 系统默认路由 |
+| Wi-Fi 热点 | 内置网卡 `WLAN` | **50** | 第二顺位；外置卡占着校园网 SSID 时，它优先连热点 SSID（`tmp\lit-hotspot.ssid`，默认 `月夜のひみつ回線`） |
+| 校园网 | 外置 USB 网卡 `WLAN 6` | **9000** | 永远连 `tjuwlan`，但跃点最高，不会成为默认路由 |
+
+两个随之而来的行为：
+
+- **`8898` 不是常驻的**：只有 `LitCampusOn`（`scripts\campus-on.cmd`，或客户端「重连校园网」按钮）才会把代理起起来；`LitCampusOff` 只停代理，不动上面这三条跃点。
+- **热点不可达时**：内置网卡保持当前 SSID（通常是 `tjuwlan`），日志写 `internal WLAN did not move to '<ssid>'`；一旦热点重新广播，下一次 guard 会把它切过去。USB 共享掉线时，默认路由按 50 → 9000 顺位落到内置 Wi-Fi，再落到外置校园网卡。
+
+手动查看：`powershell -File scripts\lit-campus.ps1 -Mode status`；日志 `tmp\lit-campus.log`。
