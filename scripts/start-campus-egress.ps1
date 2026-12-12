@@ -4,6 +4,7 @@
 # handled by campus-egress-on.ps1.
 # ASCII only (Windows PowerShell 5.1 friendly).
 
+param([switch]$BindSource)
 . "$PSScriptRoot\config.ps1"
 
 $wlan = Get-CampusAddress
@@ -35,8 +36,12 @@ if (-not $python) { $python = $EnvPython }
 
 $out = Join-Path $LogDir 'campus-egress.out.log'
 $err = Join-Path $LogDir 'campus-egress.err.log'
-Start-Process -FilePath $python `
-    -ArgumentList @('-u', $EgressScript, '--interface', "$ifIndex", '--source', $wlan.IPAddress, '--port', "$EgressPort") `
+# Iface-only by default: IP_UNICAST_IF pins the outbound interface without touching the
+# system default route, so the hotspot stays default while :8898 exits through campus.
+# Pass -BindSource when the iface-only path is not available on the machine.
+$argv = @('-u', $EgressScript, '--interface', "$ifIndex", '--port', "$EgressPort")
+if ($BindSource) { $argv += @('--source', $wlan.IPAddress) }
+Start-Process -FilePath $python -ArgumentList $argv `
     -RedirectStandardOutput $out -RedirectStandardError $err -WindowStyle Hidden
 
 for ($i = 0; $i -lt 20; $i++) {
@@ -48,3 +53,4 @@ for ($i = 0; $i -lt 20; $i++) {
 }
 Write-Output 'EGRESS_NOT_LISTENING'
 exit 1
+

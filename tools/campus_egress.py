@@ -1,8 +1,4 @@
-"""Loopback HTTP/HTTPS proxy that pins upstream sockets to one campus WLAN interface.
-
-Supports both CONNECT (HTTPS) and plain absolute-form HTTP requests, so a browser
-pointed at this proxy can also reach on-campus http pages such as the login portal.
-"""
+"""Loopback HTTPS proxy that sends upstream connections through the campus WLAN."""
 
 import argparse
 import asyncio
@@ -28,7 +24,8 @@ async def dial(host, port, interface, source):
         upstream = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             upstream.setsockopt(socket.IPPROTO_IP, IP_UNICAST_IF, struct.pack("!I", interface))
-            upstream.bind((source, 0))
+            if source:
+                upstream.bind((source, 0))
             upstream.setblocking(False)
             await loop.sock_connect(upstream, address)
             return await asyncio.open_connection(sock=upstream)
@@ -135,20 +132,20 @@ async def serve(interface, source, port):
         await proxy_client(reader, writer, interface, source)
 
     async with await asyncio.start_server(handle, LISTEN_HOST, port, limit=16384) as server:
-        logging.info("campus-egress at http://%s:%d, WLAN if=%d source=%s", LISTEN_HOST, port, interface, source)
+        logging.info("campus-egress at http://%s:%d, WLAN if=%d source=%s (bind %s)",
+                     LISTEN_HOST, port, interface, source or "-", "on" if source else "off")
         await server.serve_forever()
 
 
 if __name__ == "__main__":
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("--interface", type=int, required=True, help="WLAN IPv4 interface index")
-    args.add_argument("--source", type=ipaddress.IPv4Address, required=True, help="Current WLAN IPv4 address")
+    args.add_argument("--source", type=ipaddress.IPv4Address, default=None,
+                      help="Optional WLAN IPv4 address to bind; omit to rely on IP_UNICAST_IF only "
+                           "(keeps the system default route on the hotspot)")
     args.add_argument("--port", type=int, default=8898)
-    args.add_argument("--subnet", default="172.18.0.0/16",
-                      help="Only accept a source address inside this subnet (default: %(default)s)")
     config = args.parse_args()
-    if config.source not in ipaddress.IPv4Network(config.subnet):
-        args.error("The WLAN source %s is not inside --subnet %s" % (config.source, config.subnet))
+    if config.source is not None and config.source not in ipaddress.IPv4Network("172.18.0.0/16"):
+        args.error("The WLAN source must be in 172.18.0.0/16")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    asyncio.run(serve(config.interface, str(config.source), config.port))
-
+    asyncio.run(serve(config.interface, str(config.source) if config.source else None, config.port))

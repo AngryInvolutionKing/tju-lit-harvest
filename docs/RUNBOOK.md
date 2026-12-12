@@ -143,3 +143,26 @@ codex mcp add tju-lit -- python C:\path\to\tju-lit-harvest\tools\mcp_server.py
 
 之后 AI 可直接调 `check_egress`（门禁）、`fetch_pdf(doi)`（取单篇）、`restore_session`（注入登录态）、`list_channels`。
 MCP server 是手写 stdio JSON-RPC（无第三方依赖），日志只写 stderr，工具异常以 `isError` 返回、不崩服务。
+
+## 默认路由不动（iface-only 模式，2026-12-12）
+
+之前通过调低 USB 网卡跃点让校园网成为默认路由，这样跑批期间本机所有流量都会走校园出口。
+现在默认改成 **iface-only**：`campus_egress.py` 只给上游 socket 设 `IP_UNICAST_IF`（option 31），
+不绑定源地址、也不改接口跃点，于是系统默认路由仍留在热点 / USB 共享，只有经 `127.0.0.1:8898`
+的请求从校园网卡出去。
+
+```powershell
+python tools\campus_egress.py --interface <ifIndex> --port 8898      # iface-only（推荐）
+python tools\campus_egress.py --interface <ifIndex> --source 172.18.x.x --port 8898   # 旧方式，会依赖默认路由
+```
+
+实测（2026-12-12，默认路由 = 以太网 5 热点）：
+
+| 检查 | 结果 |
+|---|---|
+| `curl -x 8898 https://ipinfo.io/json` | `202.113.185.104` / `AS4538` |
+| 默认路由 | `以太网 5`（未变化） |
+| 直连出口 | 仍是运营商 IP |
+
+`scripts\lit-campus.ps1` 默认走 iface-only；只有加 `-LegacyRouting` 才会切换默认路由（跃点 5/100），
+那种情况下 `campus-off` 会把跃点还原。内置 Wi-Fi（WLAN）全程不参与，也不改它的 SSID 或状态。
