@@ -497,21 +497,27 @@ class Handler(BaseHTTPRequestHandler):
         return {"retried": len(todo), "opened": opened}
 
     def api_egress_on(self, body):
-        """按需连校园网并重绑 8898（默认 WLAN 6），然后复测门禁。"""
+        """切校园出口：优先触发最高权限计划任务 LitCampusOn（不弹 UAC），再轮询门禁。"""
         adapter = (body.get("adapter") or os.environ.get("LIT_CAMPUS_ADAPTER") or "WLAN 6").strip()
-        script = os.path.join(ROOT, "scripts", "campus-egress-on.ps1")
-        if not os.path.exists(script):
-            return {"ok": False, "error": f"找不到 {script}"}
-        env = dict(os.environ, LIT_CAMPUS_ADAPTER=adapter)
+        task = os.environ.get("LIT_CAMPUS_TASK") or "LitCampusOn"
+        tail = []
         try:
-            out = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script],
-                capture_output=True, text=True, timeout=150, env=env)
-            tail = (out.stdout or "").strip().splitlines()[-6:]
-        except subprocess.TimeoutExpired:
-            return {"ok": False, "error": "campus-egress-on.ps1 超时（150 s）", "adapter": adapter}
-        gate = check_egress()
+            run = subprocess.run(["schtasks", "/run", "/tn", task],
+                                 capture_output=True, text=True, timeout=20)
+            tail.append((run.stdout or run.stderr or "").strip()[:200])
+        except Exception as e:
+            tail.append(f"schtasks failed: {e}")
+
+        # 任务内部：连 tjuwlan → 调接口跃点 → 重启 8898 → 自检；这里等它出结果
+        gate = {"ok": False}
+        for _ in range(25):
+            time.sleep(2)
+            gate = check_egress()
+            if gate.get("ok"):
+                break
+        gate = dict(gate)
         gate["adapter"] = adapter
+        gate["task"] = task
         gate["script_tail"] = tail
         return gate
 
