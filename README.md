@@ -169,6 +169,10 @@ await page.evaluate(() => fetch('https://ipinfo.io/json').then(r => r.json()))
 | `tools/mcp_server.py` | **MCP server（stdio）**：`check_egress` / `fetch_pdf` / `restore_session` / `list_channels`，供 Codex、Claude Desktop 等直接调用 |
 | `tools/lane_egress.mjs` | **第二层门禁**：在每条托管 Edge 车道里 `fetch(ipinfo.io/json)`，证明浏览器本身走校园出口 |
 | `tools/pick_candidates.py` | 候选筛选：Crossref → 排除 correction/Reply/CONTRIBUTORS/News → 页跨度 ≥4 → OpenAlex 付费 → 去重 |
+| `tools/tju_batch.py` | **批量跑**：两层门禁 → 三车道 → 逐篇硬截止（`--item-timeout`）→ 实时写 `run.json`、结束时追加 `index.jsonl`；失败按五类记录 |
+| `tools/capsule.py` | **桌面进度胶囊**：常驻置顶小窗，读 `run.json` 显示进度条 / 各车道状态 / 最近事件，`tju_batch.py --capsule` 自动拉起 |
+| `tools/doctor.py` | **环境体检**：Python / Playwright / Node / 8898 / 出口 IP / 三条车道 / 登录态；`--full` 再用页内 fetch 验每条车道 |
+| `tools/failure_map.py` | 失败码 → 五类的代码版映射（与 `docs/FAILURES.md` 同源） |
 
 ## 给 AI 直接调（MCP）
 

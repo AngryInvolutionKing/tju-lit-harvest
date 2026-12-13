@@ -39,3 +39,8 @@
 - 页数 < 2，或首页为空白 / 纯插图。
 
 补充材料可以另存为 `<name>-suppl.pdf`，但不得计入当日成功数。
+
+## 代码版
+
+`tools/failure_map.py` 是本文的代码版本（`classify(code)` / `label(cls)` / `counts_by_class(items)`），
+`tools/tju_batch.py` 写台账时直接调它；改映射只改这一处，文档与代码不再各写一份。

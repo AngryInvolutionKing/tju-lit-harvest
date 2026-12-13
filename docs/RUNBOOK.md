@@ -196,3 +196,20 @@ python tools\campus_egress.py --interface <ifIndex> --source 172.18.x.x --port 8
 - **热点不可达时**：内置网卡保持当前 SSID（通常是 `tjuwlan`），日志写 `internal WLAN did not move to '<ssid>'`；一旦热点重新广播，下一次 guard 会把它切过去。USB 共享掉线时，默认路由按 50 → 9000 顺位落到内置 Wi-Fi，再落到外置校园网卡。
 
 手动查看：`powershell -File scripts\lit-campus.ps1 -Mode status`；日志 `tmp\lit-campus.log`。
+
+## 4.5 批量跑（run.json + 桌面胶囊）
+
+```powershell
+python tools\doctor.py                 # 先体检：Python / Node / 8898 / 出口 IP / 三条车道
+python tools\tju_batch.py --in items.json --out tmp\batch --capsule
+python tools\tju_batch.py --in items.json --out tmp\batch --resume   # 跳过已有 PDF
+```
+
+- `items.json` 形如 `[{"channel":"Nature","doi":"10.1038/nature14539"}, ...]`；
+- 跑之前**自动做两层门禁**（代理 curl + 每条车道页内 fetch），不通过直接退出码 2，不抓取；
+- 每篇单独起一次 `pw_harvest.py`，`--item-timeout`（默认 240 s）到点直接判 `timeout`，**一篇卡住不拖死一条车道**；
+- 运行记录写在 `<out>/run.json`（每次状态变化原子更新：进度、车道、每篇状态/字节/耗时/失败码/五类）；结束时追加一行到 `<out>/../index.jsonl`；
+- `--capsule` 会拉起 `tools/capsule.py`：置顶小窗实时显示进度条、成功/失败/跳过、三条车道当前篇目与最近事件；跑完窗口留显示 `完成 N/N`，关掉不影响记录。
+- 退出码：`0` 全成功，`1` 有失败，`2` 门禁失败（`egress-not-campus`）。
+
+失败码不直接写进台账，先记原始码，再由 `tools/failure_map.py` 归到五类（没权限 / 要你处理 / 外部原因 / 待适配 / 原因不明），口径见 [`FAILURES.md`](FAILURES.md)。
