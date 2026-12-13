@@ -167,6 +167,8 @@ await page.evaluate(() => fetch('https://ipinfo.io/json').then(r => r.json()))
 | `tools/pw_retry.py` | 单站重试样板（改 URL 即用） |
 | `tools/session_snapshot.py` | 保存 / 注入机构登录态 cookie（含 `expires=-1` 的 session cookie） |
 | `tools/mcp_server.py` | **MCP server（stdio）**：`check_egress` / `fetch_pdf` / `restore_session` / `list_channels`，供 Codex、Claude Desktop 等直接调用 |
+| `tools/lane_egress.mjs` | **第二层门禁**：在每条托管 Edge 车道里 `fetch(ipinfo.io/json)`，证明浏览器本身走校园出口 |
+| `tools/pick_candidates.py` | 候选筛选：Crossref → 排除 correction/Reply/CONTRIBUTORS/News → 页跨度 ≥4 → OpenAlex 付费 → 去重 |
 
 ## 给 AI 直接调（MCP）
 
@@ -211,6 +213,8 @@ python tools\session_snapshot.py restore --port 9327 --in sessions\rsc.json
 | [`docs/SETUP.md`](docs/SETUP.md) | 人 | 网卡选型、门户登录、跃点与计划任务清单 |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | AI | 每日流程：预热（出口+浏览器）→ 门禁 → 跑渠道 → 证据 → 收尾 |
 | [`docs/CHANNELS.md`](docs/CHANNELS.md) | AI / 人 | 渠道矩阵、APS 刊代码映射、失败码表 |
+| [`docs/FAILURES.md`](docs/FAILURES.md) | AI | 细码 → 五类映射、判定纪律、正文校验（correction/Reply/CONTRIBUTORS 不算主文） |
+| [`docs/ROTATION.md`](docs/ROTATION.md) | AI | 18 家三层分组、`next_channel` 轮换游标、候选筛选规则 |
 | [`examples/CODEX-PROMPT-daily-10.md`](examples/CODEX-PROMPT-daily-10.md) | AI | 作者每天跑 10 篇的完整提示词原文（两层门禁 / 18 家轮换 / 归档口径） |
 
 ## 配置项

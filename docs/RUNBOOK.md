@@ -22,6 +22,19 @@ Get-Content tmp\lit-warmup.log -Tail 5
 
 ## 2. 门禁（每次跑批都做）
 
+一条命令跑完两层（推荐）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\gate.ps1
+# [PASS] egress:curl ip=202.113.x org=AS4538 ...
+# [PASS] egress:browser
+# egress-ok (202.113.* / AS4538)   → 退出码 0
+```
+
+退出码 `2` 表示 `egress-not-campus`：先 `scripts\campus-egress-on.ps1`，再复跑本命令；仍失败就中止整轮，不许换公开来源顶替。
+
+手动核验（等价）：
+
 ```powershell
 netsh wlan show interfaces                                  # SSID = tjuwlan, State = connected
 curl -s -m 10 -x http://127.0.0.1:8898 https://ipinfo.io/json

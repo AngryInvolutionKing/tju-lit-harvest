@@ -108,3 +108,21 @@
 
 每天用新候选和独立输出目录。主路径优先 tju-lit 的 `fetch_pdf`，或用支持 `--in` 的 `tools/pw_harvest.py`。当前 `pw_patterns.py` 与 `pw_interact.py` 带内置历史样本，不能直接作为动态名单的兜底；逐篇核对官方 PDF 入口或正常下载控件。遇验证或登录墙停止该路径，保留失败码、证据 URL 和阻断步骤，并在对话说明。PDF 文件头与末尾需分别通过 `%PDF-` 和 `%%EOF` 校验。
 
+
+## 2026-12-13 边角料复测：5/11，真因是候选不是权限
+
+用 PaperSearch 引擎（`download_batch`，`entitled_only`、`useSciHub:false`）对 6 家「拿到边角料」的渠道重测，11 条候选：
+
+| 渠道 | 结果 | 字节 | 证据 |
+|---|---:|---:|---|
+| ACS | 2/2 ok | 5,647,293 / 3,754,634 | `acsami.6c20460`（13 页）、`acsami.6c18603`（10 页） |
+| Karger | 1/1 ok | 1,365,460 | `esr/actag009`，Eur Surg Res 2026;67:171–183 |
+| Science | 2/2 ok | 1,511,263 / 1,881,076 | `science.aej1866`、`science.aeg6262`，首页均为 `RESEARCH ARTICLES` |
+| Annual Reviews | 0/2 | — | 页面可读，未找到 PDF 入口 |
+| LWW | 0/2 | — | 页面可读，未找到 PDF 入口 |
+| Neurology | 0/2 | — | 一篇停在等待机构登录被跳过，一篇学校无权限 |
+
+失败原因不是权限，而是**候选本身不是研究论文**：命中了 correction、Reply、CONTRIBUTORS、News、Introduction、会议摘要。因此新增两道关：
+
+1. 候选过滤：`tools/pick_candidates.py`（Crossref 60 条 → 排除告示类标题 → 页跨度 ≥4 → OpenAlex `is_oa=false` → 去重）；
+2. 正文校验：见 [`docs/FAILURES.md`](FAILURES.md) 的「正文校验」。
