@@ -9,11 +9,11 @@ Design borrowed from PaperSearch:
   level AbortSignal);
 * failures are recorded as codes and then mapped to the five classes in
   `failure_map.py`, never as a free-form string;
-* the same run.json can be watched by `tools/capsule.py` (desktop capsule) or
+* the same run.json is pushed to PaperSearch's own progress capsule (`tools/capsule_ps.py`) or `tools/capsule.py` (Tk fallback)
   left headless in a script.
 
 usage:
-  python tools/tju_batch.py --in items.json --out out/batch1 --capsule
+  python tools/tju_batch.py --in items.json --out out/batch1            # 默认用 PaperSearch 胶囊
   python tools/tju_batch.py --in items.json --out out/batch1 --resume
 """
 
@@ -86,6 +86,8 @@ class Run:
         self.finished = None
         self.egress = {}
         self.state_path = os.path.join(self.dir, "run.json")
+        self.capsule_mode = getattr(args, "capsule", "off")
+        self.current = {}
 
     # ---- state
     def snapshot(self):
@@ -103,6 +105,8 @@ class Run:
             "runId": self.run_id,
             "startedAt": self.started,
             "finishedAt": self.finished,
+            "outdir": self.dir,
+            "current": self.current,
             "egress": self.egress,
             "lanes": self.lanes,
             "items": items,
@@ -124,6 +128,13 @@ class Run:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(snap, f, ensure_ascii=False, indent=1)
         os.replace(tmp, self.state_path)
+        if self.capsule_mode == "paper-search":
+            try:
+                import capsule_ps
+
+                capsule_ps.push(snap, start_window=False)
+            except Exception as e:
+                print("paper-search capsule: %s" % e, file=sys.stderr)
 
     def log(self, text):
         with self.lock:
@@ -143,6 +154,7 @@ class Run:
         cmd = [PY, "-u", os.path.join(ROOT, "tools", "pw_harvest.py"),
                "--port", str(lane), "--in", spec, "--outdir", self.pdfdir,
                "--wait", str(self.args.wait)]
+        self.current = {"channel": item["channel"], "doi": item["doi"], "title": item.get("title") or "", "stage": "fetching"}
         self.lane(lane, "fetching", item["doi"])
         t0 = time.time()
         code = "ok"
@@ -230,7 +242,8 @@ def main():
     ap.add_argument("--wait", type=int, default=90, help="landing page wait, passed to pw_harvest")
     ap.add_argument("--item-timeout", type=int, default=240, help="hard deadline per item in seconds")
     ap.add_argument("--resume", action="store_true", help="skip items whose PDF already exists in this run dir")
-    ap.add_argument("--capsule", action="store_true", help="spawn the desktop progress capsule")
+    ap.add_argument("--capsule", choices=["paper-search", "tk", "off"], default="paper-search",
+                    help="progress window: paper-search (default: PaperSearch 自己的胶囊) / tk / off")
     ap.add_argument("--skip-gate", action="store_true")
     args = ap.parse_args()
 
@@ -271,7 +284,15 @@ def main():
         tasks.put(it)
     run.flush()
 
-    if args.capsule:
+    if args.capsule == "paper-search":
+        try:
+            import capsule_ps
+
+            info = capsule_ps.push(run.snapshot())
+            print("capsule: PaperSearch pid=%s state=%s" % (info.get("pid"), info.get("path")), file=sys.stderr)
+        except Exception as e:
+            print("capsule failed: %s" % e, file=sys.stderr)
+    elif args.capsule == "tk":
         try:
             subprocess.Popen([sys.executable.replace("python.exe", "pythonw.exe"),
                               os.path.join(ROOT, "tools", "capsule.py"), "--run", run.dir],
