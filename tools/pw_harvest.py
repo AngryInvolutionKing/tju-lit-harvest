@@ -95,7 +95,14 @@ def candidates(page):
         if u not in seen:
             seen.add(u)
             uniq.append(u)
-    return uniq[:5]
+    # Taylor & Francis: /doi/epdf/<DOI> is a viewer; the PDF itself is /doi/pdf/<DOI>?needAccess=true&download=true
+    if "tandfonline" in (page.url or ""):
+        m = re.search(r"/doi/(?:full|abs|epdf|pdf)/([^?#]+)", page.url or "")
+        if m:
+            pdf_url = "https://www.tandfonline.com/doi/pdf/%s?needAccess=true&download=true" % m.group(1)
+            if pdf_url not in seen:
+                uniq.append(pdf_url)
+    return uniq[:6]
 
 
 def grab(page, url, referer):
@@ -187,7 +194,8 @@ def main():
         ctx.set_default_timeout(45000)
         for ch in chans:
             page = ctx.new_page()
-            name, landing = ch.get("name"), ch.get("url")
+            name, landing = (ch.get("name") or ch.get("site") or ch.get("channel")
+                             or ch.get("doi") or ch.get("url")), ch.get("url")
             row = {"site": name, "port": args.port, "landing": landing}
             t0 = time.time()
             prev = done.get(name) if isinstance(done, dict) else None
@@ -239,7 +247,15 @@ def main():
                         except Exception:
                             pass
                 else:
-                    row.setdefault("status", "no-bytes")
+                    body = ""
+                    try:
+                        body = page.evaluate("() => document.body.innerText.slice(0, 4000)")
+                    except Exception:
+                        pass
+                    if re.search(r"not available within|Content unavailable", body or "", re.I):
+                        row["status"] = "subscription-unavailable"
+                    else:
+                        row.setdefault("status", "no-bytes")
             except Exception as error:
                 row["status"] = "error"
                 row["err"] = str(error)[:150]

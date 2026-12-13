@@ -39,7 +39,7 @@
 | RSC | `needs-login` | **2026-12-11 起从无人值守清单剔除**（用户决定）。会话是 session cookie 且**服务端约 25 分钟即失效**：cookie 还在（`RSCJ_SessionId` / `.AspNet.Cookies`，`expires=-1`），但 `article-pdf` 已 403、文章页不再生成 `silverchair-cdn` 签名链接。需要时由人现场登录（`pubs.rsc.org/institutional-login` → 精确选 `Tianjin University` → `idp.tju.edu.cn`） |
 | Optica | `captcha` | 落地页 302 到 `opg.optica.org/captcha/<id>`，站点自建字符验证码 |
 | OUP | `captcha` | Cloudflare `Just a moment...`，等 90 s 不放行 |
-| Taylor & Francis | `no-bytes` | `/doi/pdf/<DOI>?download=true` 返回空响应；全文页无可点击下载控件 |
+| Taylor & Francis | `ok`（2026-12-13） | 正确地址是 `/doi/pdf/<DOI>?needAccess=true&download=true`（缺 `needAccess=true` 会 403/空响应）；`/doi/epdf/` 是阅读器不是 PDF。页面出现 `Content unavailable within Tianjin University` 说明**该校未订阅这篇**，记 `subscription-unavailable`，不要记成取法失败。9326 车道对该站是 Cloudflare `Just a moment`，用 9327/9328。实测 379,055 B 与 649,614 B 两篇，`%PDF-`+`%%EOF` 齐全 |
 | Thieme | `blocked-unverified` | 三个 PDF URL（http/https、带不带 `www`）都返回 `<!doctype html>` |
 | Wolters Kluwer | `ui-only` | 全文页无 PDF 锚点，`expect_download` 30 s 超时 |
 | SPIE | `blocked-unverified` | `/doi/pdf/<DOI>` 返回 HTML（Imperva 形态） |

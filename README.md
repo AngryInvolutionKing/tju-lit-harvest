@@ -121,7 +121,7 @@ A 和 B 的本质一样：**让默认路由留在热点，另外给校园网一�
 | IEEE | `stampPDF/getPDF.jsp?tp=&arnumber=<N>` 页内 fetch | ✅ 6,187,721 B |
 | ScienceDirect | `pdfft` 302 签名 S3 → 页内 `fetch(location.href)` | ✅ 3,868,470 B |
 
-**仍拿不到的 9 家**：RSC（`needs-login`，会话约 25 分钟即失效，已剔除）、Optica（站点验证码）、OUP（Cloudflare）、Taylor & Francis（空响应）、Thieme（返回 HTML）、Wolters Kluwer（只有 UI 按钮）、SPIE（Imperva）、SAGE（重写到 `sage.cnpereading.com` 镜像）、JSTOR（条款页后仍空 body）。
+**仍拿不到的 9 家**：RSC（`needs-login`，会话约 25 分钟即失效，已剔除）、Optica（站点验证码）、OUP（Cloudflare）、Taylor & Francis（已解决：`?needAccess=true&download=true`，未订阅的篇目记 `subscription-unavailable`）、Thieme（返回 HTML）、Wolters Kluwer（只有 UI 按钮）、SPIE（Imperva）、SAGE（重写到 `sage.cnpereading.com` 镜像）、JSTOR（条款页后仍空 body）。
 
 ### 为什么「门禁通过」却只拿到 5/18
 
