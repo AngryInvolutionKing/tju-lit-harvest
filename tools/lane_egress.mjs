@@ -135,4 +135,7 @@ for (const r of results) {
     allOk = false;
   }
 }
+// Give the WebSocket handles a moment to close: exiting immediately trips a libuv
+// assertion on Windows (exit code 3221226505) after the per-lane lines were printed.
+await new Promise((r) => setTimeout(r, 300));
 process.exit(allOk ? 0 : 2);
