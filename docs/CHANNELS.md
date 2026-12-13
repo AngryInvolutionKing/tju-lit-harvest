@@ -1,11 +1,114 @@
-# 渠道矩阵与取法（2026-12-11 全量实测）
+# 渠道矩阵与取法（2026-12-13 定稿）
 
 统一前提：所有请求经 `127.0.0.1:8898` 出校园网；浏览器为托管 Edge（各自 `--proxy-server=http://127.0.0.1:8898`），由 Playwright 通过 `connect_over_cdp` 接管。
 `ok` 仅指**完整字节 + `%PDF-` + `%%EOF`** 三样齐全。
 
 判定 PDF 的可靠方式：**导航到 PDF URL 后在页面里 `fetch(location.href)` 取 ArrayBuffer**。不要依赖 `page.on('response')` 监听——Edge 内置阅读器会吞掉或改写该响应。
 
-## 能拿到完整字节（20/29）
+---
+
+## 2026-12-13 定稿：两种取法与 33 家渠道总账
+
+> 下面是取法的当前结论。旧版「车道基线」表保留在下方，作为 2026-12-11 的实测明细与失败码依据。
+
+### A. 两种取法（先选路线，再谈渠道）
+
+拿订阅全文有两条互不替代的路线，本仓库都支持：
+
+| 维度 | 路线 1：Playwright 车道直取 | 路线 2：PaperSearch 学校后端 |
+|---|---|---|
+| 入口 | `tools/pw_harvest.py` / `tools/tju_batch.py`，托管 Edge（`--proxy-server=http://127.0.0.1:8898`），CDP 接管 | `paper-search run download_batch --json-args @args.json`，Patchright 驱动 Chrome，CARSI 机构会话 |
+| 身份 | 校园源地址（`172.18.*`，出口 `202.113.*` / AS4538） | 学校已登录会话 + 同一条校园出口（`school/config.json` 里 `network_proxy`） |
+| 适合 | 无 Cloudflare / 页面锚点清晰的渠道（SpringerLink、IOP、IEEE、ACM、Karger、ScienceDirect 等） | 带 Cloudflare 5 秒盾的出版社（ACS、Science、ASCE、AIAA、AIP、APS、Wiley、ASME）、需要机构登录态或订阅判定的渠道 |
+| 并发 | 3 条车道（9326/9327/9328），每车道一条 Edge | 进程内并行窗口池，上限 `MAX_BROWSER_CONCURRENCY=4`，按「不同出版社 4 家 + 同出版社 1 篇」调度 |
+| 验证码 | 遇 `challenge` 停手留给人 | `captcha_service`（YesCaptcha）只在页面真的弹出验证码时接管；`captcha_max_per_run` 默认 20、超时 90 s |
+
+PaperSearch 参数（`args.json`，学校后端）：
+
+```json
+{
+  "items": [{"doi": "10.1021/acs.nanolett.6c03434", "title": "...", "source": "ACS"}],
+  "savePath": "C:\\Users\\zhang\\Documents\\dsh-workspace\\tmp\\cf-lanes\\lanes",
+  "folderName": "cf-40",
+  "useEntitledAccess": true,
+  "useSciHub": false,
+  "mode": "entitled_only"
+}
+```
+
+跑批与复盘：`paper-search run download_batch --json-args '@...args.json'`；进度看桌面胶囊或 `paper-search-school progress`；失败分类用 `paper-search failures --format text` / `paper-search runs`。中断后想续跑，同一批 args 里加 `"resume": "latest"`。
+
+**同一出口、同一天的对照（关键证据）**：2026-12-13 上午，3 条 Edge 车道打 8 家云防护站全部在 1 秒内 403（ACS 844 ms、Science 625 ms、ASCE 281 ms、AIAA 750 ms、AIP 484 ms、APS 640 ms、Wiley 438 ms、ASME 891 ms）；同一时刻 PaperSearch 的 Chrome 新 profile 用同一出口 `202.113.185.104` 并行 40 篇过了 36 篇，每站 4–5 篇、单篇 37–82 秒。**不是 IP 被拉黑，是浏览器指纹与 profile 状态**——车道被 Cloudflare 挂住时，换到路线 2，不必等 IP 冷却。
+
+### B. 33 家渠道总账（25 已验证 / 5 未证 / 3 未通）
+
+渠道总表 = 轮换池 22 家（`tools/pick_candidates.py` 的 `CHANNELS`）+ PaperSearch 28 渠道测试里额外 11 家（Oxford、Thieme、Optica、World Scientific、RSC、AMS、AHA、JAMA、BMJ、SAGE、NEJM）。arXiv / RSS 是开放来源，不计入。
+
+#### 已验证能取订阅独占全文（25 家）
+
+| 渠道 | 取法 | 样本（字节 / DOI） |
+|---|---|---|
+| ACS | 学校后端，Cloudflare 5 秒盾自动过（约 15 s） | 5/5；5,647,293 B，`10.1021/acsami.6c20460` |
+| Science | 学校后端；或车道 `/doi/pdf/<DOI>?download=true` | 5/5；1,881,076 B，`10.1126/science.aeg6262` |
+| ASCE | 学校后端，`citation_pdf_url` | 5/5；8,183,884 B，`10.1061/jcemd4.coeng-18147` |
+| AIAA | 学校后端，`/doi/pdf/<DOI>?download=true` | 5/5；1,044,079 B，`10.2514/1.j062019` |
+| AIP | 学校后端，`citation_pdf_url`；浏览器旧了会掉到 3/5，**重启 Chrome 后 5/5** | 5/5，单篇约 15 s |
+| APS | 学校后端；车道走 `journals.aps.org/<刊>/pdf/<DOI>`（**禁用 link.aps.org**） | 5/5；4,253,829 B，`10.1103/1kvc-gt84` |
+| Wiley | 学校后端，`/doi/pdfdirect/<DOI>` | 5/5；2,414,403 B，`10.1002/adma.202400342` |
+| ASME | 学校后端，`citation_pdf_url` → `/article-pdf/...`；超时串行重试即过 | 5/5 |
+| SpringerLink | 车道，`citation_pdf_url` → `/content/pdf/<DOI>.pdf` | 1,857,050 B |
+| IOP | 车道，`/article/<DOI>/pdf`，页内 fetch | 3,050,240 B |
+| IEEE | 车道，详情页 PDF 控件 → `stampPDF/getPDF.jsp?tp=&arnumber=<N>&ref=` | 6,187,721 B |
+| ACM | 车道，`/doi/pdf/<DOI>` 页内 fetch（直接导航 403） | 356,807 B |
+| Karger | 车道，`a[href*="article-pdf"]`（**不是** `/doi/pdf/`） | 1,321,471 B |
+| ScienceDirect (Elsevier) | 学校后端；车道 `pdfft?md5=…&pid=…` → 302 签名 S3 → 页内 fetch | 18.9 MB 级样本 |
+| Oxford (OUP) | 学校后端（`institution_pdf_entitlement` 判定通过） | 2/2 ok，`10.1093/...` |
+| Thieme | 学校后端 | 1/1 ok |
+| Optica | 学校后端 + YesCaptcha 图片英数字识别 | 2/2 ok，`10.1364/ao.58.008713` 3,339,346 B |
+| World Scientific | 学校后端 | 2/2 ok |
+| RSC | 学校后端；车道 `needs-login`（会话约 25 分钟失效，已剔除无人值守） | 1/1 ok，`10.1039/d5cc04406d` |
+| AMS | 学校后端 | 1/1 ok |
+| LWW (Wolters Kluwer) | 学校后端 | 1/1 ok |
+| Neurology (AAN) | 学校后端 | 1/1 ok |
+| Annual Reviews | 学校后端；车道对该站 403（Cloudflare） | 1/1 ok |
+| Emerald | 车道，`article-pdf` | 69,644 B |
+| Nature | 学校后端，文章页 `.pdf`，机构会话 `session line: Tianjin University` | 1,661,826 B，`10.1038/s41586-024-07146-0` |
+
+#### 未证（5 家，只有 OA 样本或登录墙）
+
+| 渠道 | 卡点 | 证据 |
+|---|---|---|
+| CUP | 学校后端进机构登录墙，120 s 超时；车道有 3,314,420 B 的样本但那是 OA 篇 | `10.1017/jfm.2024.827` 登录墙；`10.1017/s1355771826101770` 超时 |
+| De Gruyter | 学校登录后仍受限，`学校可能没有订阅这部分内容` | `10.1515/cclm-2026-1794`、`10.1515/ajle-2026-0048` |
+| JAMA | 学校后端取不到可用 PDF（`unexplained`） | `10.1001/jama.2024.6542`、`10.1001/jama.2026.24067` |
+| BMJ | 出版社机构列表里没有天大（`出版社没开通本校`） | `10.1136/bmj-2026-101732` |
+| AHA | 同上 | `10.1161/circulationaha.126.083265` |
+
+#### 未通（3 家）
+
+| 渠道 | 原因 | 备注 |
+|---|---|---|
+| Taylor & Francis | 取法本身可用：`/doi/pdf/<DOI>?needAccess=true&download=true`（缺 `needAccess=true` 会 403）；页面显示 `Content unavailable within Tianjin University` 是**该篇没订**，记 `subscription-unavailable`，不算取法失败 | 9326 车道对该站是 Cloudflare，换 9327/9328 |
+| SAGE | 被重写到 `sage.cnpereading.com`（国内合作镜像），无 PDF 入口；学校后端报 `publisher_unreachable` | 需要单独适配镜像站 |
+| NEJM | 学校后端报 `institution_pdf_entitlement_missing`，学校未订全文 | 不属于取法问题 |
+
+### C. 云防护组的专门结论（2026-12-13）
+
+- **过盾方式**：PaperSearch Chrome 新 profile 打开页面后，换页到 Cloudflare 的 `Performing security verification` 中间页，**等约 15 s 自动放行**；不需要人点，也不用 YesCaptcha。40 篇里 36 篇一次过。
+- **不稳定的两种形态**：① 单篇 `browser_operation_timeout`（Wiley 76 s、ASME 65 s、AIP 60 s）——串行重试 4/4 过；② 浏览器 profile 用旧后 AIP 成批掉成 3/5——重启 Chrome 即恢复 5/5。遇到整站成批失败先怀疑 profile，不要先怀疑 IP。
+- **YesCaptcha 的定位**：只在页面真弹验证码时用。实测唯一触发是 Optica 的图片英数字（`10.1364/...`，2/2，余额 20,400 → 20,398 点，一次 `ImageToTextTaskOcrBase` 扣 2 点）。Cloudflare 5 秒盾不扣点、也不会触发它。
+- **并发口径**：4 路是「不同出版社并发、同出版社串行」；`batch_parallel=true`、`batch_parallel_publishers=4`、`batch_parallel_per_publisher=1`。上限由 `engine/batch_common.py` 的 `MAX_BROWSER_CONCURRENCY=4` 硬控，再大需要改代码验证。
+- **证据 run**：`20261213-112454-7bf76b`（40 篇云防护）、`20261213-110644-9002fa`（Optica YesCaptcha 2/2）、`20261213-115819-27b861` 与 `20261213-120356-0e4882`（补测 6 家）。
+
+### D. 新增或复核一个渠道的流程
+
+1. **挑候选**：`tools/pick_candidates.py`（Crossref → 排除告示类 → 页跨度 ≥4 → OpenAlex `is_oa=false` → 去重），或用 OpenAlex 按 ISSN 现查。
+2. **走路线 2 取全文**：`entitled_only` + `useSciHub:false`，落盘后看 `article_index.csv` 的 `ok`/失败类。
+3. **验字节**：文件头 `%PDF-`、文件尾 `%%EOF`、字节数合理（>50 KB，正文 PDF 通常数 MB）。
+4. **验正文**：用 `pdfread`/`pdfinfo` 取首页文本，必须能匹配标题前 40 字符或 DOI；命中 `Supplementary`/`Supporting Information` 而正文标题缺失 → 不算 `ok`（见 `docs/FAILURES.md`「正文校验」）。
+5. **记证据**：run id、DOI、字节数、失败码；同一渠道至少 2 篇不同文章再标「已验证」。
+
+## 能拿到完整字节（20/29，2026-12-11 车道基线）
 
 | 渠道 | 入口 | 取法 | 实测字节 |
 |---|---|---|---:|
