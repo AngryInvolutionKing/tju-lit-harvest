@@ -1,8 +1,8 @@
 """Failure taxonomy shared by the batch runner and the docs.
 
-Ported from PaperSearch's `infrastructure/runlog/failureClass.ts`:
-five classes, and one rule that matters — "no access" is never concluded
-from a missing PDF, a timeout, or a generic error.
+Based on PaperSearch's `infrastructure/runlog/failureClass.ts`, with a
+separate timeout class. A missing PDF, timeout, or generic error does not
+establish that access was denied.
 
 Usage:
     from failure_map import classify, label, tag, counts_by_class
@@ -13,8 +13,9 @@ USER_SIDE = "user_side"
 EXTERNAL = "external"
 UNSUPPORTED = "unsupported"
 UNEXPLAINED = "unexplained"
+TIMEOUT = "timeout"
 
-CLASSES = (NO_ACCESS, USER_SIDE, EXTERNAL, UNSUPPORTED, UNEXPLAINED)
+CLASSES = (NO_ACCESS, USER_SIDE, EXTERNAL, UNSUPPORTED, UNEXPLAINED, TIMEOUT)
 
 LABELS = {
     NO_ACCESS: "没权限",
@@ -22,7 +23,14 @@ LABELS = {
     EXTERNAL: "外部原因",
     UNSUPPORTED: "待适配",
     UNEXPLAINED: "原因不明",
+    TIMEOUT: "等待超时",
 }
+
+PAPERSEARCH_TIMEOUT_CODES = frozenset({
+    "browser-operation-timeout",
+    "download-timeout",
+    "page-not-saved",
+})
 
 # code -> class. Codes are what pw_harvest.py and the gate print.
 # Keys are lowercase hyphenated; classify() normalises `_` to `-` so both
@@ -53,12 +61,13 @@ CODE_CLASS = {
     "no-url": UNSUPPORTED,
     "viewer-only": UNSUPPORTED,
     "http-404": UNSUPPORTED,
+    # waiting or completing the download exceeded the usable window
+    "timeout": TIMEOUT,
+    **dict.fromkeys(PAPERSEARCH_TIMEOUT_CODES, TIMEOUT),
     # everything else stays unexplained until proven otherwise
-    "timeout": UNEXPLAINED,
     "fetch-error": UNEXPLAINED,
     "http-403": UNEXPLAINED,
     "no-bytes": UNEXPLAINED,
-    "browser-operation-timeout": UNEXPLAINED,
     "landing-blocked": UNEXPLAINED,
 }
 
@@ -68,7 +77,7 @@ def _norm(code):
 
 
 def classify(code):
-    """Map a failure code to one of the five classes."""
+    """Map a failure code to its reporting class."""
     if not code:
         return UNEXPLAINED
     return CODE_CLASS.get(_norm(code), UNEXPLAINED)

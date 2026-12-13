@@ -56,7 +56,9 @@ A 和 B 的本质一样：**让默认路由留在热点，另外给校园网一�
 
 依赖只有 Python 的 `playwright`（`pip install playwright`，**不需要** `playwright install`——脚本用 `connect_over_cdp` 直接接管已经开着的 Edge）。
 
-> 想直接照搬作者每天跑 10 篇的那套完整约束（两层门禁、18 家轮换游标、补充材料甄别、Obsidian 归档口径），见 [`examples/CODEX-PROMPT-daily-10.md`](examples/CODEX-PROMPT-daily-10.md)：那是本机提示词原文，路径与适配器名按机器替换即可。
+> 每日 10 篇双引擎版提示词（两层门禁、18 家轮换游标、主文甄别与归档）见 [`examples/CODEX-PROMPT-daily-10.md`](examples/CODEX-PROMPT-daily-10.md)。路径与适配器名按机器替换。
+
+批量命令为 `python tools/tju_batch.py --engine auto --in items.json --out tmp/batch`。隐藏参数 `--force-route CHANNEL=lane|school` 仅供测试覆盖分流。对于原路线为 school 且已验证或部分验证的渠道，可强制走一次 lane 检查真实 403 后的回退。校园网门禁照常执行。学校后端要求 PaperSearch 0.9.3 或更高版本。 [运行手册](docs/RUNBOOK.md#单独调用学校后端)
 
 ---
 
@@ -173,12 +175,12 @@ await page.evaluate(() => fetch('https://ipinfo.io/json').then(r => r.json()))
 | `tools/mcp_server.py` | **MCP server（stdio）**：`check_egress` / `fetch_pdf` / `restore_session` / `list_channels`，供 Codex、Claude Desktop 等直接调用 |
 | `tools/lane_egress.mjs` | **第二层门禁**：在每条托管 Edge 车道里 `fetch(ipinfo.io/json)`，证明浏览器本身走校园出口 |
 | `tools/pick_candidates.py` | 33 家渠道候选：Crossref → 排除 correction/Reply/CONTRIBUTORS/News → 页跨度 ≥4 → OpenAlex 付费 → 去重；每条带 `route`（school/lane/manual）与 `status`（verified/partial/unproven/unavailable），`--route` 按取法过滤 |
-| `tools/tju_batch.py` | **批量跑**：两层门禁 → 三车道 → 逐篇硬截止（`--item-timeout`）→ 实时写 `run.json`、结束时追加 `index.jsonl`；失败按五类记录 |
+| `tools/tju_batch.py` | **双引擎批量**。默认 `--engine auto`，按渠道选三车道或 PaperSearch 学校后端。每批统一输出 `run.json`、`index.jsonl` 和一个胶囊进度。指定 `lane` 或 `school` 固定引擎。 |
 | `tools/capsule_ps.py` | **进度面板**：把 `run.json` 翻译成 PaperSearch 胶囊读取的 `current.json`，并拉起它自己的胶囊窗口（`--capsule paper-search`，默认；`off` 关闭）——窗口本体是 PaperSearch 的，这里不复制不改 |
 | `tools/doctor.py` | **环境体检**：Python / Playwright / Node / 8898 / 出口 IP / 三条车道 / 登录态；`--full` 再用页内 fetch 验每条车道 |
-| `tools/failure_map.py` | 失败码 → 五类的代码版映射（与 `docs/FAILURES.md` 同源）；码统一小写连字符，`_` 归一成 `-`，含 `egress_blocked`、`institution_pdf_entitlement_missing`、`browser-operation-timeout` 等 |
+| `tools/failure_map.py` | 失败码分类（与 `docs/FAILURES.md` 同源）。匹配时将 `_` 归一成 `-`，保留尝试中的原始码，单独汇总 `timeout`。 |
 | `tools/tju_batch.py --zotero` | 把拿到的 PDF 直接落进本地 Zotero（建条目 + 附 PDF + 可选分类），详见 [`docs/ZOTERO.md`](docs/ZOTERO.md) |
-| `tools/ps_fetch.py` | **学校后端取全文**：把 `pick_candidates.py` 的 `route=school` 候选（或 `--dois`）喂给 `paper-search run download_batch`（Cloudflare 5 秒盾 + 机构订阅判定），把结果归一成与 `tju_batch.py` 同构的 `run.json` + `index.jsonl`；`--zotero` 顺手入 Zotero。**PaperSearch 仍是外部依赖，不打包进本仓库** |
+| `tools/ps_fetch.py` | **学校后端适配器**。调用 PaperSearch 的 `download_batch`，按 DOI 回读结果和阶段记录。PaperSearch 报人工验证或登录后保留人工处理状态，主调度器统一管理批次尝试和胶囊进度。 |
 
 ## 给 AI 直接调（MCP）
 
@@ -223,9 +225,9 @@ python tools\session_snapshot.py restore --port 9327 --in sessions\rsc.json
 | [`docs/SETUP.md`](docs/SETUP.md) | 人 | 网卡选型、门户登录、跃点与计划任务清单 |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | AI | 每日流程：预热（出口+浏览器）→ 门禁 → 跑渠道 → 证据 → 收尾 |
 | [`docs/CHANNELS.md`](docs/CHANNELS.md) | AI / 人 | 渠道矩阵、APS 刊代码映射、失败码表 |
-| [`docs/FAILURES.md`](docs/FAILURES.md) | AI | 细码 → 五类映射、判定纪律、正文校验（correction/Reply/CONTRIBUTORS 不算主文） |
+| [`docs/FAILURES.md`](docs/FAILURES.md) | AI | 失败码映射、超时处理和主文校验 |
 | [`docs/ROTATION.md`](docs/ROTATION.md) | AI | 18 家五层分组（车道稳定/车道部分/云防护 8 家/学校后端订阅层/人工层）、`next_channel` 轮换游标、候选筛选规则 |
-| [`examples/CODEX-PROMPT-daily-10.md`](examples/CODEX-PROMPT-daily-10.md) | AI | 作者每天跑 10 篇的完整提示词原文（两层门禁 / 18 家轮换 / 归档口径） |
+| [`examples/CODEX-PROMPT-daily-10.md`](examples/CODEX-PROMPT-daily-10.md) | AI | 每日 10 篇双引擎版提示词（门禁、18 家轮换、归档） |
 
 ## 配置项
 

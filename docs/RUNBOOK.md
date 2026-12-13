@@ -197,26 +197,26 @@ python tools\campus_egress.py --interface <ifIndex> --source 172.18.x.x --port 8
 
 手动查看：`powershell -File scripts\lit-campus.ps1 -Mode status`；日志 `tmp\lit-campus.log`。
 
-## 4.5 批量跑（run.json + 桌面胶囊）
+## 4.5 双引擎批量（run.json + 桌面胶囊）
 
 ```powershell
-python tools\doctor.py                 # 先体检：Python / Node / 8898 / 出口 IP / 三条车道
-python tools\tju_batch.py --in items.json --out tmp\batch --capsule
-python tools\tju_batch.py --in items.json --out tmp\batch --resume   # 跳过已有 PDF
+python tools\doctor.py
+python tools\tju_batch.py --in items.json --out tmp\batch --engine auto
+python tools\tju_batch.py --in items.json --out tmp\batch --engine auto --resume
 ```
 
-- `items.json` 形如 `[{"channel":"Nature","doi":"10.1038/nature14539"}, ...]`；
-- 跑之前**自动做两层门禁**（代理 curl + 每条车道页内 fetch），不通过直接退出码 2，不抓取；
-- 每篇单独起一次 `pw_harvest.py`，`--item-timeout`（默认 240 s）到点直接判 `timeout`，**一篇卡住不拖死一条车道**；
-- 运行记录写在 `<out>/run.json`（每次状态变化原子更新：进度、车道、每篇状态/字节/耗时/失败码/五类）；结束时追加一行到 `<out>/../index.jsonl`；
-- `--capsule paper-search`（默认）沿用 **PaperSearch 自己的进度胶囊**：`tools/capsule_ps.py` 把 `run.json` 翻译成它读取的 `%USERPROFILE%\.local\share\paper-search-cli\school\progress\current.json`，再用它的运行时拉起 `python -m paper_search_school.ui.progress_capsule`。悬停胶囊弹出的卡片（共 N 篇 / 成功 / 失败按类）就是它原生的 UI，这里的代码不复制、不改它的窗口。`--capsule off` 不显示（自制 Tk 小窗已删除，只保留 PaperSearch 这一种）。
-- 退出码：`0` 全成功，`1` 有失败，`2` 门禁失败（`egress-not-campus`）。
+- 输入为 `[{"channel":"Nature","doi":"10.1038/nature14539"}, ...]`，可给正式发表页 URL。DOI 去前缀和大小写后去重。
+- `--engine auto` 默认按 [渠道表](CHANNELS.md#每日-18-家的自动分流) 分派。`--engine lane` 固定车道，兼容 `lanes`。`--engine school` 固定学校后端。
+- 所有批次先用 curl 显式经 8898 核对校园出口，并要求 HTTP 200、`202.113.*`、`AS4538`。用到 Edge 才检查车道，学校后端还须核对 `network_proxy=http://127.0.0.1:8898`。运行记录保存这两类门禁证据。补跑可能新增一种门禁，必须在该引擎发请求前通过。
+- 每个渠道累计最多两次，由调度器维护计数。一篇提交到一个引擎计一次。车道出现人工验证或登录就停手。普通 403 保留原码。原路线为 school 且状态为 verified 或 partial 的渠道，强制走 lane 后若找不到全文且返回 `egress_blocked`、`cloudflare`、`landing_blocked`、`browser-http-403`、`http-403` 或 `403`，允许回退到 school 一次。manual 渠道只跑一次。单篇截止由 `--item-timeout` 控制，默认 240 秒。
+- `<out>/run.json` 原子更新，包含最终 `engine`、逐次 `attempts`、无临时签名的 `evidenceUrl` 和顶层 `engine_mix`。每批结束在 `<out>/index.jsonl` 追加一条记录。胶囊默认沿用 PaperSearch 原有窗口，由调度器统一更新。可用 `--capsule off` 关闭。
+- `--resume` 只复用同目录、同名单且 PDF 仍通过头尾验证的成功项。跳过项沿用原尝试记录，失败项也保留已用次数。`--force-route ACS=lane` 仅供测试分流和切换，站点的实际响应决定是否切换。
+- 验收回退时核对两条尝试和学校后端的 `schoolRun`。第二次实际执行 school 并记录结果即通过机制验收，论文是否取得仍按最终尝试和 PDF 校验判定。
+- 退出码仍为 `0` 全成功，`1` 有失败，`2` 门禁失败（`egress-not-campus`）。
 
-失败码不直接写进台账，先记原始码，再由 `tools/failure_map.py` 归到五类（没权限 / 要你处理 / 外部原因 / 待适配 / 原因不明），口径见 [`FAILURES.md`](FAILURES.md)。
+尝试记录保留原始码，`tools/failure_map.py` 另写汇总类别。PaperSearch 的 `browser_operation_timeout`、`download_timeout`、`page_not_saved` 归入 `timeout`。待人工表引用 `humanAction`，说明可以在 PaperSearch 下载窗口调大「其他页面等待时间」后使用「接着下」重试。口径见 [`FAILURES.md`](FAILURES.md)。
 
-### 学校后端引擎（Cloudflare / 订阅判定）
-
-车道过不了 Cloudflare 5 秒盾，订阅判定也只有学校后端会做；同一条链的第二步：
+### 单独调用学校后端
 
 ```powershell
 python tools\pick_candidates.py --route school --per-channel 1 --out tmp\candidates.json
@@ -224,10 +224,9 @@ python tools\ps_fetch.py --cand tmp\candidates.json --limit 10 --out tmp\ps-run
 python tools\ps_fetch.py --dois 10.1021/acsami.6c18603 --out tmp\ps-run --zotero
 ```
 
-- 候选默认只取 `route=school` 且 `status in {verified,partial}`；`--statuses` 可放宽，`--limit` 控制篇数；
-- 结果写 `<out>\_run\<runId>\run.json`（与 `tju_batch.py` 同构，含 items / progress / zotero）与 `<out>\_run\index.jsonl`；PDF 在 `<out>\pdfs\<runId>_PaperSearchDownload\`；
-- 失败码沿用 `failure_map.py`；`--zotero` 在每篇成功后调 `paper-search run zotero_save`；
-- 依赖 PaperSearch 已安装并配好 school 数据目录（`%USERPROFILE%\.local\share\paper-search-cli\school`）；`--dry-run` 只写 args、不调用。
+- 候选默认只取 `route=school` 且 `status in {verified,partial}`。`--statuses` 可放宽，`--limit` 控制篇数。
+- 独立入口也走批量调度器的学校门禁和记录格式。`--dry-run` 只写参数供核对。
+- PaperSearch 仍是外部依赖，版本须为 0.9.3 或更高。学校引擎提交 `entitled_only` 和 `pdf`，从独立运行日志按 DOI 读回每篇结果。调度器记录尝试和失败码。PaperSearch 报 `challenge_manual_wait` 或 `needs-login` 时，该篇列入待人工。后端有可核验的自动验证成功事件时，尝试记录附 `captcha_solved`。独立 `ps_fetch.py` 默认使用共享胶囊。
 
 ## 4.6 顺手落进 Zotero（可选）
 

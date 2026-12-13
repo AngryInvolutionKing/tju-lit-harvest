@@ -18,9 +18,8 @@ inputs
   status in {verified, partial} are taken; --route / --statuses widen it.
 
 outputs
-  <out>/_run/<runId>/run.json     same schema as tju_batch.py (items[], progress)
-  <out>/_run/index.jsonl          appended one summary line per run
-  <out>/pdfs/                     PaperSearch writes the PDFs here (savePath)
+  <out>/run.json and <out>/index.jsonl, through tju_batch.py
+  <out>/pdfs/ includes only verified files
 
 notes
   - honours PAPER_SEARCH_CLI / PATH / %APPDATA%\\npm\\paper-search.cmd
@@ -31,10 +30,11 @@ notes
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from pathlib import Path
 
 import failure_map as fm
 
@@ -46,10 +46,42 @@ if TOOLS not in sys.path:
 DEFAULT_RUNS = os.path.join(os.path.expanduser("~"), ".local", "share",
                             "paper-search-cli", "runs")
 KEEP = {"verified", "partial"}
+SCHOOL_DATA = os.path.join(os.path.expanduser("~"), ".local", "share",
+                           "paper-search-cli", "school")
 
 
-def iso():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+def normalize_doi(value):
+    return re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", "",
+                  (value or "").strip(), flags=re.I).strip().casefold()
+
+
+def school_proxy_check(port):
+    """Read only the proxy settings required for the gate, never the credentials."""
+    path = os.path.join(SCHOOL_DATA, "config.json")
+    expected = "http://127.0.0.1:%d" % port
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error": "cannot read PaperSearch school config: %s" % type(exc).__name__}
+    configured = str(cfg.get("network_proxy") or "").strip().rstrip("/")
+    static = str(cfg.get("browser_static_proxy") or "").strip().rstrip("/")
+    override = os.environ.get("SCHOOL_PROXY", "").strip().rstrip("/")
+    ok = (port == 8898 and configured == expected
+          and all(value in ("", expected) for value in (static, override))
+          and not cfg.get("proxy_pool"))
+    visible = configured if re.fullmatch(r"https?://127\.0\.0\.1:\d+", configured) else "<non-loopback or missing>"
+    print("PaperSearch network_proxy=%s" % visible, file=sys.stderr)
+    return {"ok": ok, "network_proxy": visible, "expected": expected}
+
+
+def check_version(cmd):
+    proc = subprocess.run(cmd + ["--version"], capture_output=True,
+                          encoding="utf-8", errors="replace", timeout=15, check=True)
+    version = re.search(r"\b(\d+)\.(\d+)\.(\d+)\b", proc.stdout)
+    if not version or tuple(map(int, version.groups())) < (0, 9, 3):
+        raise ValueError("PaperSearch 0.9.3 or newer is required")
+    return version[0]
 
 
 def paper_search_cmd():
@@ -80,7 +112,7 @@ def load_items(args):
     items, seen = [], set()
 
     def add(channel, doi, title=""):
-        doi = (doi or "").strip().lower()
+        doi = normalize_doi(doi)
         if not doi or doi in seen:
             return
         seen.add(doi)
@@ -126,14 +158,14 @@ def runs_dir():
     return os.environ.get("PAPER_SEARCH_RUNS") or DEFAULT_RUNS
 
 
-def newest_run(before, started_at=None, save_path=None):
+def newest_run(before, started_at=None, save_path=None, base=None):
     """Return the run directory created by this batch.
 
     Preference order: a name not in `before`, mtime >= started_at, and whose
     run.json savePath matches the batch savePath.  Returns None instead of
     falling back to an older run when nothing fresh matches.
     """
-    base = runs_dir()
+    base = base or runs_dir()
     if not os.path.isdir(base):
         return None
     candidates = []
@@ -144,7 +176,7 @@ def newest_run(before, started_at=None, save_path=None):
         if started_at and os.path.getmtime(full) < started_at - 120:
             continue
         run_json = os.path.join(full, "run.json")
-        if save_path and os.path.isfile(run_json):
+        if save_path:
             try:
                 with open(run_json, encoding="utf-8") as fh:
                     meta = json.load(fh)
@@ -154,7 +186,7 @@ def newest_run(before, started_at=None, save_path=None):
                 if got != want and not got.startswith(want + os.sep):
                     continue
             except (OSError, ValueError):
-                pass
+                continue
         candidates.append(full)
     if not candidates:
         return None
@@ -181,58 +213,146 @@ def load_items_jsonl(run_dir):
     return rows
 
 
-def to_records(rows, by_doi):
+def school_events(run_dir):
+    """Keep only recognized DOI-scoped event codes from the external ledger."""
+    events = {}
+    if not run_dir:
+        return events
+    try:
+        with (Path(run_dir) / "timeline.log").open(encoding="utf-8-sig") as f:
+            for line in f:
+                m = re.search(r"#\d+ (10\.\S+) ", line)
+                if not m:
+                    continue
+                doi = normalize_doi(m[1])
+                found = re.findall(r"\b(?:captcha_solved|challenge_manual_wait|needs[-_]login)\b", line)
+                events.setdefault(doi, set()).update(x.replace("-", "_") for x in found)
+    except OSError:
+        pass
+    return events
+
+
+def school_flags(r, stage, doi, run_dir, events):
+    trace = stage.get("trace") or {}
+    flags = set(events.get(doi, ()))
+    for value in (r.get("code"), stage.get("code"), trace.get("state")):
+        code = str(value or "").lower().replace("-", "_")
+        if code in {"captcha_solved", "challenge_manual_wait", "needs_login", "login_not_reached"}:
+            flags.add(code)
+    if trace.get("loginWaitPage") == "school_login":
+        flags.add("needs_login")
+    challenge_type = trace.get("challengeType")
+    record_path = trace.get("record")
+    if run_dir and record_path:
+        record_path = Path(record_path).resolve()
+        if record_path.is_relative_to(Path(run_dir).resolve()):
+            try:
+                record = json.loads(record_path.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                record = {}
+            if normalize_doi(record.get("doi")) == doi:
+                challenge_type = record.get("challenge_type") or challenge_type
+                for key in ("state", "raw_state", "reason"):
+                    value = record.get(key)
+                    if value in ("captcha_solved", "challenge_manual_wait", "needs_login"):
+                        flags.add(value)
+    return flags, challenge_type
+
+
+def to_records(rows, by_doi, run_dir=None):
     out = []
+    events = school_events(run_dir)
     for i, r in enumerate(rows):
-        doi = (r.get("doi") or "").strip().lower()
+        doi = normalize_doi(r.get("doi"))
         status = (r.get("status") or "").strip().lower()
         path = r.get("path") or ""
         size = os.path.getsize(path) if path and os.path.isfile(path) else 0
-        code = "" if status == "ok" else (status or "unknown")
+        school = [stage for stage in r.get("stages", []) if stage.get("stage") == "entitled_access"
+                  and stage.get("status") != "skipped"]
+        stage = school[-1] if school else {}
+        flags, challenge_type = school_flags(r, stage, doi, run_dir, events)
+        stopped = ("captcha" if "challenge_manual_wait" in flags else
+                   "needs-login" if flags & {"needs_login", "login_not_reached"} else "")
+        success = not stopped and status == "ok" and stage.get("status") == "ok" and size > 0
+        code = "" if success else (stopped or stage.get("code") or
+                                   (status if status not in ("ok", "error") else "no-bytes") or "fetch-error")
+        error = "invalid or non-entitled PaperSearch result" if status == "ok" and not success else ""
         out.append({
             "i": i,
             "channel": (by_doi.get(doi) or {}).get("channel") or r.get("paperId") or "",
             "doi": doi,
             "title": (r.get("title") or (by_doi.get(doi) or {}).get("title") or "")[:160],
             "lane": 0,
-            "status": "ok" if status == "ok" else "failed",
+            "status": "ok" if success else "failed",
             "code": code,
             "class": "" if status == "ok" else fm.classify(code),
             "bytes": size,
             "file": path,
             "url": "https://doi.org/" + doi if doi else "",
             "seconds": round((r.get("durationMs") or 0) / 1000.0, 1),
-            "err": (r.get("error") or "")[:200],
+            "err": error,
+            "startedAt": r.get("startedAt"),
+            "endedAt": r.get("endedAt"),
+            "backendEvents": sorted(flags),
+            "challengeType": challenge_type or "",
         })
     return out
 
 
-def snapshot(run_id, outdir, items, started, finished=None):
-    ok = sum(1 for x in items if x["status"] == "ok")
-    failed = sum(1 for x in items if x["status"] == "failed")
-    total = len(items)
-    return {
-        "runId": run_id,
-        "startedAt": started,
-        "finishedAt": finished,
-        "outdir": outdir,
-        "engine": "paper-search-school",
-        "current": items[-1] if items else {},
-        "egress": {"mode": "paper-search-school"},
-        "lanes": {},
-        "zotero": {"saved": 0, "failed": 0},
-        "items": items,
-        "events": [],
-        "progress": {
-            "total": total,
-            "done": ok + failed,
-            "ok": ok,
-            "failed": failed,
-            "skipped": 0,
-            "percent": int((ok + failed) * 100 / total) if total else 0,
-            "etaSeconds": None,
-        },
-    }
+def fetch_batch(items, workdir, timeout):
+    """Run one isolated school batch and return outcomes keyed by DOI.
+
+    The caller owns the public run.json, index and progress capsule.
+    Missing ledger records are individual failures.
+    """
+    cmd = paper_search_cmd()
+    if not cmd:
+        return {}, "fetch-error", "paper-search not on PATH"
+    try:
+        check_version(cmd)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        return {}, "fetch-error", str(exc)[:250]
+
+    save_path = os.path.join(workdir, "pdfs")
+    os.makedirs(save_path, exist_ok=True)
+    payload = build_args(items, save_path)
+    args_file = os.path.join(workdir, "batch-args.json")
+    with open(args_file, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+    log_dir = os.path.join(workdir, "paper-search-runs")
+    env = {**os.environ, "PAPER_SEARCH_RUNLOG_DIR": log_dir, "SCHOOL_PROGRESS_BAR": "0"}
+    started = time.time()
+    try:
+        proc = subprocess.run(cmd + ["run", "download_batch", "--json-args", "@" + args_file],
+                              cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=timeout)
+        code, error = "fetch-error", "paper-search exited %d; item missing from ledger" % proc.returncode
+    except subprocess.TimeoutExpired:
+        code, error = "timeout", "paper-search batch deadline %ss" % timeout
+    except OSError as exc:
+        return {}, "fetch-error", str(exc)[:180]
+    run_dir = newest_run(set(), started, save_path, base=log_dir)
+    if not run_dir:
+        return {}, code, error
+    by_doi = {it["doi"]: it for it in items}
+    records = {}
+    rows = []
+    for item in load_items_jsonl(run_dir):
+        if normalize_doi(item.get("doi")) not in by_doi:
+            continue
+        path = item.get("path")
+        if path and not Path(path).resolve().is_relative_to(Path(save_path).resolve()):
+            item = {**item, "path": ""}
+        rows.append(item)
+    for row in to_records(rows, by_doi, run_dir):
+        doi = row["doi"]
+        if doi not in by_doi:
+            continue
+        row["schoolRun"] = os.path.basename(run_dir)
+        # Prefer a successful terminal outcome; the input has one job per DOI.
+        if records.get(doi, {}).get("status") != "ok":
+            records[doi] = row
+    return records, code, error
 
 
 def flush(path, snap):
@@ -240,24 +360,6 @@ def flush(path, snap):
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(snap, fh, ensure_ascii=False, indent=1)
     os.replace(tmp, path)
-
-
-def zotero_save_all(items, collection):
-    try:
-        from tju_batch import zotero_save
-    except Exception as e:
-        return {"saved": 0, "failed": 0, "error": "%s: %s" % (type(e).__name__, e)}
-    saved = failed = 0
-    for it in items:
-        if it["status"] != "ok" or not it.get("file"):
-            continue
-        res = zotero_save(it["doi"], it["file"], collection=collection)
-        it["zotero"] = res
-        if res.get("ok"):
-            saved += 1
-        else:
-            failed += 1
-    return {"saved": saved, "failed": failed}
 
 
 def main():
@@ -273,13 +375,10 @@ def main():
     ap.add_argument("--zotero", action="store_true", help="save each captured PDF into local Zotero")
     ap.add_argument("--zotero-collection", default="", help="optional Zotero collection name")
     ap.add_argument("--timeout", type=int, default=3600, help="hard timeout for the batch (s)")
+    ap.add_argument("--capsule", choices=["paper-search", "off"], nargs="?", const="paper-search",
+                    default="paper-search", help="use the shared progress capsule (default: paper-search)")
     ap.add_argument("--dry-run", action="store_true", help="write args.json and stop")
     args = ap.parse_args()
-
-    cmd = paper_search_cmd()
-    if not cmd and not args.dry_run:
-        print("paper-search not found: install it or set PAPER_SEARCH_CLI", file=sys.stderr)
-        return 2
 
     args.statuses = [s.strip() for s in args.statuses.split(",") if s.strip()]
     items = load_items(args)
@@ -301,67 +400,17 @@ def main():
         print("dry-run: wrote %s" % args_path)
         return 0
 
-    before = set(os.listdir(runs_dir())) if os.path.isdir(runs_dir()) else set()
-    started = iso()
-    print("run: %s run download_batch --json-args @%s" % (" ".join(cmd), args_path))
-    t0 = time.time()
-    try:
-        proc = subprocess.run(cmd + ["run", "download_batch", "--json-args", "@" + args_path],
-                              cwd=ROOT, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=args.timeout)
-    except subprocess.TimeoutExpired:
-        print("paper-search batch timed out after %ss" % args.timeout, file=sys.stderr)
-        return 3
-    tail = (proc.stdout or "").strip().splitlines()[-3:]
-    for line in tail:
-        print("  ps: " + line[:200])
-    if proc.returncode != 0:
-        print("paper-search exited %d" % proc.returncode, file=sys.stderr)
-        if proc.stderr:
-            print((proc.stderr or "").strip()[-800:], file=sys.stderr)
-
-    run_dir = newest_run(before, t0, pdfdir)
-    if not run_dir or not os.path.isdir(run_dir):
-        print("cannot locate the run directory created by this batch under %s" % runs_dir(),
-              file=sys.stderr)
-        return 4
-    run_id = os.path.basename(run_dir)
-    rows = load_items_jsonl(run_dir)
-    by_doi = {it["doi"]: it for it in items}
-    records = to_records(rows, by_doi)
-    finished = iso()
-
-    dest = os.path.join(outdir, "_run", run_id)
-    os.makedirs(dest, exist_ok=True)
-    snap = snapshot(run_id, dest, records, started, finished)
-    flush(os.path.join(dest, "run.json"), snap)
-
+    infile = os.path.join(outdir, "school-candidates.json")
+    with open(infile, "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False, indent=2)
+    cmd = [sys.executable, os.path.join(TOOLS, "tju_batch.py"), "--engine", "school",
+           "--in", infile, "--out", outdir, "--capsule", args.capsule,
+           "--item-timeout", str(max(1, args.timeout // len(items)))]
     if args.zotero:
-        snap["zotero"] = zotero_save_all(records, args.zotero_collection)
-        flush(os.path.join(dest, "run.json"), snap)
-
-    classes = fm.counts_by_class(records)
-    try:
-        with open(os.path.join(outdir, "_run", "index.jsonl"), "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({
-                "runId": run_id, "finishedAt": finished,
-                "progress": snap["progress"], "classes": classes,
-                "zotero": snap["zotero"], "elapsedSeconds": round(time.time() - t0, 1),
-            }, ensure_ascii=False) + "\n")
-    except OSError:
-        pass
-
-    try:
-        import capsule_ps
-
-        capsule_ps.push(snap, start_window=False)
-    except Exception:
-        pass
-
-    print(json.dumps({"run": dest, "pdfdir": pdfdir, "progress": snap["progress"],
-                      "zotero": snap["zotero"], "classes": classes},
-                     ensure_ascii=False, indent=1))
-    return 0 if snap["progress"]["failed"] == 0 else 1
+        cmd.append("--zotero")
+    if args.zotero_collection:
+        cmd.extend(["--zotero-collection", args.zotero_collection])
+    return subprocess.run(cmd, cwd=ROOT).returncode
 
 
 if __name__ == "__main__":

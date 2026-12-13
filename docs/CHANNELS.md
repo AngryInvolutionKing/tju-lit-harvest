@@ -11,6 +11,20 @@
 
 > 下面是取法的当前结论。旧版「车道基线」表保留在下方，作为 2026-12-11 的实测明细与失败码依据。
 
+### 每日 18 家的自动分流
+
+分类以 `tools/pick_candidates.py` 的 `ROUTES` 与 `STATUS` 为准。
+
+| 路线 | 渠道 | 批量行为 |
+|---|---|---|
+| school | Nature、ACS、Science、APS、ASCE、AIAA、ASME、AIP、Wiley | 日常直接提交学校后端，每篇单独判定。仅原路线为 school 且状态为 verified 或 partial 的渠道在测试性 lane 请求失败后可回退一次，失败码须为 `egress_blocked`、`cloudflare`、`landing_blocked`、`browser-http-403`、`http-403` 或 `403`。 |
+| lane | SpringerLink、IOP、Emerald、ACM、Karger、IEEE、ScienceDirect | 走车道，按实际失败码记录。 |
+| manual | CUP、De Gruyter | 走一次车道，失败交人工。 |
+
+车道出现人工验证或登录时停手。学校后端沿用已配置的验证行为，报告 `challenge_manual_wait` 或 `needs-login` 时列入待人工。有明确自动验证成功记录时写 `captcha_solved`。普通 HTTP 403 保留真实码，分流规则单独决定是否回退。
+
+2026-12-13 验收：混合批中 ACS、Nature 走 school，SpringerLink、IOP 走 lane，合计 4/4。强制 ACS 的 `10.1021/acsami.6c18603` 走 9328 时，车道返回 `browser-http-403`，第二次实际执行 school（`20261213-183826-46e259`），返回 `browser_operation_timeout`，单篇归 `timeout`，未取得 PDF。同一 DOI 在混合批直接走 school 时取得 3,754,634 字节。
+
 ### A. 两种取法（先选路线，再谈渠道）
 
 拿订阅全文有两条互不替代的路线，本仓库都支持：
