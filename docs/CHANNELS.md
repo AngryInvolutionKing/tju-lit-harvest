@@ -126,3 +126,18 @@
 
 1. 候选过滤：`tools/pick_candidates.py`（Crossref 60 条 → 排除告示类标题 → 页跨度 ≥4 → OpenAlex `is_oa=false` → 去重）；
 2. 正文校验：见 [`docs/FAILURES.md`](FAILURES.md) 的「正文校验」。
+
+### Cloudflare 组再确认（2026-12-13，`egress_blocked`）
+
+复测 6 个此前由 PaperSearch 报 error 的 DOI，全部落在 Cloudflare 的 `Just a moment...` 403 上（`text/html`、约 5.5 KB），不是订阅问题：
+
+| 渠道 | DOI | 落地页 | PDF 端点 |
+|---|---|---|---|
+| Annual Reviews | `10.1146/annurev-control-041025-020524` | 403 | `/doi/pdf/...` 403 |
+| Annual Reviews | `10.1146/annurev-control-022724-013959` | 403 | 同上 |
+| Neurology (AAN) | `10.1212/WNL.0000000000218919` | 200 | `/doi/pdf/` 与 `/doi/pdfdirect/` 均 403 |
+| Neurology (AAN) | `10.1212/WNL.0000000000218865` | 200 | 同上 |
+| LWW (Wolters Kluwer) | `10.1097/PHH.0000000000002307` | 200 | PDF 403 |
+| LWW (Wolters Kluwer) | `10.1097/IAE.0000000000005024` | 200 | PDF 403 |
+
+判定口径：这 6 条记 **`egress_blocked`**（`external`），不记 `no_access`、不算渠道不可用。当前出口 `202.113.185.104 / AS4538`；重拨 `WLAN 6` 拿回同一 IP（DHCP 保留租约），说明靠断开重连换 IP 不可行。遇到这一组时：换时段重试或整组跳过，别在同一 IP 上反复撞。
