@@ -214,6 +214,21 @@ python tools\tju_batch.py --in items.json --out tmp\batch --resume   # 跳过已
 
 失败码不直接写进台账，先记原始码，再由 `tools/failure_map.py` 归到五类（没权限 / 要你处理 / 外部原因 / 待适配 / 原因不明），口径见 [`FAILURES.md`](FAILURES.md)。
 
+### 学校后端引擎（Cloudflare / 订阅判定）
+
+车道过不了 Cloudflare 5 秒盾，订阅判定也只有学校后端会做；同一条链的第二步：
+
+```powershell
+python tools\pick_candidates.py --route school --per-channel 1 --out tmp\candidates.json
+python tools\ps_fetch.py --cand tmp\candidates.json --limit 10 --out tmp\ps-run
+python tools\ps_fetch.py --dois 10.1021/acsami.6c18603 --out tmp\ps-run --zotero
+```
+
+- 候选默认只取 `route=school` 且 `status in {verified,partial}`；`--statuses` 可放宽，`--limit` 控制篇数；
+- 结果写 `<out>\_run\<runId>\run.json`（与 `tju_batch.py` 同构，含 items / progress / zotero）与 `<out>\_run\index.jsonl`；PDF 在 `<out>\pdfs\<runId>_PaperSearchDownload\`；
+- 失败码沿用 `failure_map.py`；`--zotero` 在每篇成功后调 `paper-search run zotero_save`；
+- 依赖 PaperSearch 已安装并配好 school 数据目录（`%USERPROFILE%\.local\share\paper-search-cli\school`）；`--dry-run` 只写 args、不调用。
+
 ## 4.6 顺手落进 Zotero（可选）
 
 ```powershell

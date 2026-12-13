@@ -178,6 +178,7 @@ await page.evaluate(() => fetch('https://ipinfo.io/json').then(r => r.json()))
 | `tools/doctor.py` | **环境体检**：Python / Playwright / Node / 8898 / 出口 IP / 三条车道 / 登录态；`--full` 再用页内 fetch 验每条车道 |
 | `tools/failure_map.py` | 失败码 → 五类的代码版映射（与 `docs/FAILURES.md` 同源）；码统一小写连字符，`_` 归一成 `-`，含 `egress_blocked`、`institution_pdf_entitlement_missing`、`browser-operation-timeout` 等 |
 | `tools/tju_batch.py --zotero` | 把拿到的 PDF 直接落进本地 Zotero（建条目 + 附 PDF + 可选分类），详见 [`docs/ZOTERO.md`](docs/ZOTERO.md) |
+| `tools/ps_fetch.py` | **学校后端取全文**：把 `pick_candidates.py` 的 `route=school` 候选（或 `--dois`）喂给 `paper-search run download_batch`（Cloudflare 5 秒盾 + 机构订阅判定），把结果归一成与 `tju_batch.py` 同构的 `run.json` + `index.jsonl`；`--zotero` 顺手入 Zotero。**PaperSearch 仍是外部依赖，不打包进本仓库** |
 
 ## 给 AI 直接调（MCP）
 

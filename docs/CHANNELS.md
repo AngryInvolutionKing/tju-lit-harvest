@@ -36,7 +36,7 @@ PaperSearch 参数（`args.json`，学校后端）：
 }
 ```
 
-跑批与复盘：`paper-search run download_batch --json-args '@...args.json'`；进度看桌面胶囊或 `paper-search-school progress`；失败分类用 `paper-search failures --format text` / `paper-search runs`。中断后想续跑，同一批 args 里加 `"resume": "latest"`。
+跑批与复盘：`paper-search run download_batch --json-args '@...args.json'`；进度看桌面胶囊或 `paper-search-school progress`；失败分类用 `paper-search failures --format text` / `paper-search runs`。中断后想续跑，同一批 args 里加 `"resume": "latest"`。仓库里的 `tools/ps_fetch.py` 就是这段的封装（候选来自 `pick_candidates.py --route school`，用法见 [`RUNBOOK.md`](RUNBOOK.md) 4.5 的「学校后端引擎」小节）。
 
 **同一出口、同一天的对照（关键证据）**：2026-12-13 上午，3 条 Edge 车道打 8 家云防护站全部在 1 秒内 403（ACS 844 ms、Science 625 ms、ASCE 281 ms、AIAA 750 ms、AIP 484 ms、APS 640 ms、Wiley 438 ms、ASME 891 ms）；同一时刻 PaperSearch 的 Chrome 新 profile 用同一出口 `202.113.185.104` 并行 40 篇过了 36 篇，每站 4–5 篇、单篇 37–82 秒。**不是 IP 被拉黑，是浏览器指纹与 profile 状态**——车道被 Cloudflare 挂住时，换到路线 2，不必等 IP 冷却。
 
