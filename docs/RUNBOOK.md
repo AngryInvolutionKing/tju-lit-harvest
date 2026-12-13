@@ -213,3 +213,13 @@ python tools\tju_batch.py --in items.json --out tmp\batch --resume   # 跳过已
 - 退出码：`0` 全成功，`1` 有失败，`2` 门禁失败（`egress-not-campus`）。
 
 失败码不直接写进台账，先记原始码，再由 `tools/failure_map.py` 归到五类（没权限 / 要你处理 / 外部原因 / 待适配 / 原因不明），口径见 [`FAILURES.md`](FAILURES.md)。
+
+## 4.6 顺手落进 Zotero（可选）
+
+```powershell
+python tools\tju_batch.py --in items.json --out tmp\batch --zotero --zotero-dry     # 先演练
+python tools\tju_batch.py --in items.json --out tmp\batch --zotero                 # 建条目 + 附 PDF
+python tools\tju_batch.py --in items.json --out tmp\batch --zotero --zotero-collection "每日文献精选"
+```
+
+前置（Zotero 10+ 正在运行、高级里允许其他应用通讯、首次写入弹窗选「始终允许」、`paper-search zotero allow`）与错误码见 [`ZOTERO.md`](ZOTERO.md)。Zotero 失败只写 `items[i].zotero.ok=false`，不影响下载与退出码。

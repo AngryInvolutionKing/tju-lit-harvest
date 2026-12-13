@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import queue
+import shutil
 import subprocess
 import sys
 import threading
@@ -41,6 +42,61 @@ def stamp():
 
 def iso():
     return datetime.now(BJ).isoformat(timespec="seconds")
+
+
+
+# ---- Zotero (optional): hand each fetched paper to PaperSearch's zotero_save
+def _zotero_counts(items):
+    saved = sum(1 for i in items if isinstance(i.get("zotero"), dict) and i["zotero"].get("ok"))
+    failed = sum(1 for i in items if isinstance(i.get("zotero"), dict) and not i["zotero"].get("ok"))
+    return {"saved": saved, "failed": failed}
+
+
+def paper_search_cmd():
+    given = os.environ.get("PAPER_SEARCH_CLI")
+    if given:
+        try:
+            parts = json.loads(given)
+            if isinstance(parts, list) and parts:
+                return [str(x) for x in parts]
+        except ValueError:
+            pass
+    found = shutil.which("paper-search")
+    if found:
+        return [found]
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        shim = os.path.join(appdata, "npm", "paper-search.cmd")
+        if os.path.isfile(shim):
+            return [shim]
+    return None
+
+
+def zotero_save(doi, pdf=None, dry=False, collection=None, timeout=180):
+    """Save one paper (DOI + the PDF we just wrote) into the local Zotero library through PaperSearch.
+
+    Returns {ok, message, counts?}; never raises, so a Zotero problem never fails the download.
+    """
+    cmd = paper_search_cmd()
+    if not cmd:
+        return {"ok": False, "code": "cli-missing", "message": "paper-search not on PATH (set PAPER_SEARCH_CLI)"}
+    paper = {"doi": doi}
+    if pdf and os.path.isfile(pdf):
+        paper["pdf"] = os.path.abspath(pdf)
+    payload = {"papers": [paper], "dryRun": bool(dry)}
+    if collection:
+        payload["collection"] = collection
+    payload = json.dumps(payload, ensure_ascii=False)
+    try:
+        proc = subprocess.run(cmd + ["run", "zotero_save", "--json-args", payload],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+        lines = [ln for ln in (proc.stdout or "").splitlines() if ln.strip().startswith("{")]
+        data = json.loads(lines[-1]) if lines else {}
+        return {"ok": bool(data.get("ok")),
+                "message": (data.get("message") or "")[:200],
+                "counts": (data.get("data") or {}).get("counts") or {}}
+    except Exception as e:
+        return {"ok": False, "code": "zotero-error", "message": "%s: %s" % (type(e).__name__, e)[:200]}
 
 
 def egress_check(port, timeout=20):
@@ -64,7 +120,13 @@ def lane_check(ports, timeout=90):
     cmd = ["node", os.path.join(ROOT, "tools", "lane_egress.mjs"), "--ports", ",".join(str(p) for p in ports)]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-        return {"ok": proc.returncode == 0, "output": (proc.stdout or "").strip(), "code": proc.returncode}
+        out = (proc.stdout or "").strip()
+        lines = [ln for ln in out.splitlines() if ln.startswith("lane ")]
+        ok_lines = [ln for ln in lines if " ok " in ln]
+        # Node 24 on Windows has occasionally crashed after printing every lane (libuv teardown),
+        # so trust the per-lane lines when they are complete.
+        ok = proc.returncode == 0 or (len(lines) == len(ports) and len(ok_lines) == len(ports))
+        return {"ok": ok, "output": out, "code": proc.returncode}
     except Exception as e:
         return {"ok": False, "error": str(e)[:160], "output": ""}
 
@@ -109,6 +171,7 @@ class Run:
             "current": self.current,
             "egress": self.egress,
             "lanes": self.lanes,
+            "zotero": _zotero_counts(items),
             "items": items,
             "events": self.events[-20:],
             "progress": {
@@ -160,7 +223,7 @@ class Run:
         code = "ok"
         row = {}
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=self.args.item_timeout)
+            proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=self.args.item_timeout)
             lines = [ln for ln in (proc.stdout or "").splitlines() if ln.startswith("{")]
             if lines:
                 row = json.loads(lines[-1])
@@ -189,6 +252,10 @@ class Run:
             "err": (row.get("err") or "")[:200],
             "candidates": row.get("candidates") or [],
         }
+        if self.args.zotero and rec["status"] == "ok":
+            rec["zotero"] = zotero_save(item["doi"], rec.get("file"),
+                                        getattr(self.args, "zotero_dry", False),
+                                        getattr(self.args, "zotero_collection", None))
         with self.lock:
             self.items[item["i"]] = rec
         self.lane(lane, "idle")
@@ -244,6 +311,9 @@ def main():
     ap.add_argument("--resume", action="store_true", help="skip items whose PDF already exists in this run dir")
     ap.add_argument("--capsule", choices=["paper-search", "off"], default="paper-search",
                     help="progress window: paper-search (default: PaperSearch 自己的胶囊) / off")
+    ap.add_argument("--zotero", action="store_true", help="把每篇拿到的 PDF 通过 paper-search zotero_save 存进本地 Zotero")
+    ap.add_argument("--zotero-dry", action="store_true", help="配合 --zotero：只演练不写入")
+    ap.add_argument("--zotero-collection", default=None, help="配合 --zotero：放进这个分类（没有就新建）")
     ap.add_argument("--skip-gate", action="store_true")
     args = ap.parse_args()
 
@@ -293,7 +363,40 @@ def main():
         except Exception as e:
             print("capsule failed: %s" % e, file=sys.stderr)
 
+    threads = [threading.Thread(target=run.worker, args=(port, tasks), daemon=True) for port in ports]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    run.finished = iso()
+    snap = run.snapshot()
+    run.flush()
+
+    if args.capsule == "paper-search":
+        try:
+            import capsule_ps
+
+            capsule_ps.push(snap)
+        except Exception:
+            pass
+
+    try:
+        with open(os.path.join(os.path.dirname(run.dir), "index.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({
+                "runId": run.run_id,
+                "startedAt": run.started,
+                "finishedAt": run.finished,
+                "progress": snap["progress"],
+                "egress": snap["egress"],
+                "zotero": snap["zotero"],
+                "classes": fm.counts_by_class(snap["items"]),
+            }, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
     print(json.dumps({"run": run.dir, "progress": snap["progress"],
+                      "zotero": snap["zotero"],
                       "classes": fm.counts_by_class(snap["items"])}, ensure_ascii=False, indent=1))
     return 0 if snap["progress"]["failed"] == 0 else 1
 
