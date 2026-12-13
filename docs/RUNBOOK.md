@@ -209,7 +209,7 @@ python tools\tju_batch.py --in items.json --out tmp\batch --resume   # 跳过已
 - 跑之前**自动做两层门禁**（代理 curl + 每条车道页内 fetch），不通过直接退出码 2，不抓取；
 - 每篇单独起一次 `pw_harvest.py`，`--item-timeout`（默认 240 s）到点直接判 `timeout`，**一篇卡住不拖死一条车道**；
 - 运行记录写在 `<out>/run.json`（每次状态变化原子更新：进度、车道、每篇状态/字节/耗时/失败码/五类）；结束时追加一行到 `<out>/../index.jsonl`；
-- `--capsule paper-search`（默认）沿用 **PaperSearch 自己的进度胶囊**：`tools/capsule_ps.py` 把 `run.json` 翻译成它读取的 `%USERPROFILE%\.local\share\paper-search-cli\school\progress\current.json`，再用它的运行时拉起 `python -m paper_search_school.ui.progress_capsule`。悬停胶囊弹出的卡片（共 N 篇 / 成功 / 失败按类）就是它原生的 UI，这里的代码不复制、不改它的窗口。`--capsule tk` 用本仓库自带的 Tk 小窗，`--capsule off` 不显示。
+- `--capsule paper-search`（默认）沿用 **PaperSearch 自己的进度胶囊**：`tools/capsule_ps.py` 把 `run.json` 翻译成它读取的 `%USERPROFILE%\.local\share\paper-search-cli\school\progress\current.json`，再用它的运行时拉起 `python -m paper_search_school.ui.progress_capsule`。悬停胶囊弹出的卡片（共 N 篇 / 成功 / 失败按类）就是它原生的 UI，这里的代码不复制、不改它的窗口。`--capsule off` 不显示（自制 Tk 小窗已删除，只保留 PaperSearch 这一种）。
 - 退出码：`0` 全成功，`1` 有失败，`2` 门禁失败（`egress-not-campus`）。
 
 失败码不直接写进台账，先记原始码，再由 `tools/failure_map.py` 归到五类（没权限 / 要你处理 / 外部原因 / 待适配 / 原因不明），口径见 [`FAILURES.md`](FAILURES.md)。

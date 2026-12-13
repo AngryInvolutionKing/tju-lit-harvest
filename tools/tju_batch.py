@@ -242,8 +242,8 @@ def main():
     ap.add_argument("--wait", type=int, default=90, help="landing page wait, passed to pw_harvest")
     ap.add_argument("--item-timeout", type=int, default=240, help="hard deadline per item in seconds")
     ap.add_argument("--resume", action="store_true", help="skip items whose PDF already exists in this run dir")
-    ap.add_argument("--capsule", choices=["paper-search", "tk", "off"], default="paper-search",
-                    help="progress window: paper-search (default: PaperSearch 自己的胶囊) / tk / off")
+    ap.add_argument("--capsule", choices=["paper-search", "off"], default="paper-search",
+                    help="progress window: paper-search (default: PaperSearch 自己的胶囊) / off")
     ap.add_argument("--skip-gate", action="store_true")
     args = ap.parse_args()
 
@@ -292,32 +292,7 @@ def main():
             print("capsule: PaperSearch pid=%s state=%s" % (info.get("pid"), info.get("path")), file=sys.stderr)
         except Exception as e:
             print("capsule failed: %s" % e, file=sys.stderr)
-    elif args.capsule == "tk":
-        try:
-            subprocess.Popen([sys.executable.replace("python.exe", "pythonw.exe"),
-                              os.path.join(ROOT, "tools", "capsule.py"), "--run", run.dir],
-                             close_fds=True)
-        except Exception as e:
-            print("capsule failed: %s" % e, file=sys.stderr)
 
-    threads = []
-    for lane in ports:
-        t = threading.Thread(target=run.worker, args=(lane, tasks), daemon=True)
-        t.start()
-        threads.append(t)
-    for t in threads:
-        t.join()
-
-    run.finished = iso()
-    run.flush()
-
-    with open(os.path.join(os.path.dirname(run.dir), "index.jsonl"), "a", encoding="utf-8") as f:
-        snap = run.snapshot()
-        f.write(json.dumps({"runId": snap["runId"], "startedAt": snap["startedAt"], "finishedAt": snap["finishedAt"],
-                            "progress": snap["progress"], "egress": (snap["egress"].get("proxy") or {}),
-                            "classes": fm.counts_by_class(snap["items"])}, ensure_ascii=False) + "\n")
-
-    snap = run.snapshot()
     print(json.dumps({"run": run.dir, "progress": snap["progress"],
                       "classes": fm.counts_by_class(snap["items"])}, ensure_ascii=False, indent=1))
     return 0 if snap["progress"]["failed"] == 0 else 1

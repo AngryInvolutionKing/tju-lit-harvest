@@ -170,7 +170,7 @@ await page.evaluate(() => fetch('https://ipinfo.io/json').then(r => r.json()))
 | `tools/lane_egress.mjs` | **第二层门禁**：在每条托管 Edge 车道里 `fetch(ipinfo.io/json)`，证明浏览器本身走校园出口 |
 | `tools/pick_candidates.py` | 候选筛选：Crossref → 排除 correction/Reply/CONTRIBUTORS/News → 页跨度 ≥4 → OpenAlex 付费 → 去重 |
 | `tools/tju_batch.py` | **批量跑**：两层门禁 → 三车道 → 逐篇硬截止（`--item-timeout`）→ 实时写 `run.json`、结束时追加 `index.jsonl`；失败按五类记录 |
-| `tools/capsule_ps.py` | **进度面板**：把 `run.json` 翻译成 PaperSearch 胶囊读取的 `current.json`，并拉起它自己的胶囊窗口（`--capsule paper-search`，默认）——窗口本体是 PaperSearch 的，这里不复制不改 |
+| `tools/capsule_ps.py` | **进度面板**：把 `run.json` 翻译成 PaperSearch 胶囊读取的 `current.json`，并拉起它自己的胶囊窗口（`--capsule paper-search`，默认；`off` 关闭）——窗口本体是 PaperSearch 的，这里不复制不改 |
 | `tools/doctor.py` | **环境体检**：Python / Playwright / Node / 8898 / 出口 IP / 三条车道 / 登录态；`--full` 再用页内 fetch 验每条车道 |
 | `tools/failure_map.py` | 失败码 → 五类的代码版映射（与 `docs/FAILURES.md` 同源） |
 
