@@ -25,20 +25,27 @@ LABELS = {
 }
 
 # code -> class. Codes are what pw_harvest.py and the gate print.
+# Keys are lowercase hyphenated; classify() normalises `_` to `-` so both
+# `egress_blocked` and `egress-blocked` land on the same class.
 CODE_CLASS = {
     # entitlement really denied by the publisher
     "subscription-unavailable": NO_ACCESS,
     "entitlement-missing": NO_ACCESS,
+    "institution-pdf-entitlement-missing": NO_ACCESS,
     "no-access": NO_ACCESS,
     "institution-federation-unavailable": NO_ACCESS,
     # needs a human in the loop
     "captcha": USER_SIDE,
+    "captcha-required": USER_SIDE,
+    "challenge-required": USER_SIDE,
     "needs-login": USER_SIDE,
     "login-not-reached": USER_SIDE,
     # the environment or the publisher is at fault
     "egress-not-campus": EXTERNAL,
     "egress-blocked": EXTERNAL,
-    "cf_challenge": EXTERNAL,
+    "egress-blocked-cloudflare": EXTERNAL,
+    "cloudflare": EXTERNAL,
+    "cf-challenge": EXTERNAL,
     "publisher-unreachable": EXTERNAL,
     # the page works but we cannot turn it into bytes yet
     "no-pdf-entry": UNSUPPORTED,
@@ -51,14 +58,20 @@ CODE_CLASS = {
     "fetch-error": UNEXPLAINED,
     "http-403": UNEXPLAINED,
     "no-bytes": UNEXPLAINED,
+    "browser-operation-timeout": UNEXPLAINED,
+    "landing-blocked": UNEXPLAINED,
 }
+
+
+def _norm(code):
+    return str(code).strip().lower().replace("_", "-")
 
 
 def classify(code):
     """Map a failure code to one of the five classes."""
     if not code:
         return UNEXPLAINED
-    return CODE_CLASS.get(str(code).strip().lower(), UNEXPLAINED)
+    return CODE_CLASS.get(_norm(code), UNEXPLAINED)
 
 
 def label(cls):

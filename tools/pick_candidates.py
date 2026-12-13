@@ -17,6 +17,14 @@ Pipeline per channel
 usage
   python tools/pick_candidates.py --out tmp/candidates.json
   python tools/pick_candidates.py --names ACS,Karger --per-channel 1 --out tmp/c.json
+  python tools/pick_candidates.py --route school --per-channel 1 --out tmp/school.json
+
+route (2026-12-13)
+  each channel is tagged with the engine that actually works for it:
+  "school" = PaperSearch 学校后端（Cloudflare 5 秒盾 / 订阅判定），
+  "lane"   = Edge 车道直取（pw_harvest.py），
+  "manual" = 未证或未通，留给人工。
+  `--route` filters by that tag; the output items carry `route` and `status`.
 
 notes
   - honours HTTPS_PROXY if set (use http://127.0.0.1:10808 outside campus)
@@ -62,6 +70,50 @@ CHANNELS = {
     "Neurology": (["10.1212"], ["0028-3878"]),
     "LWW": (["10.1097"], []),
     "T&F": (["10.1080"], []),
+    # PaperSearch 28 渠道测试里多出来的 11 家（2026-12-13 补入）
+    "Oxford": (["10.1093"], []),
+    "Thieme": (["10.1055"], []),
+    "Optica": (["10.1364"], []),
+    "World Scientific": (["10.1142"], []),
+    "RSC": (["10.1039"], []),
+    "AMS": (["10.1090"], []),
+    "AHA": (["10.1161"], []),
+    "JAMA": (["10.1001"], []),
+    "BMJ": (["10.1136"], []),
+    "SAGE": (["10.1177"], []),
+    "NEJM": (["10.1056"], []),
+}
+
+# preferred engine per channel; see docs/CHANNELS.md「2026-12-13 定稿」
+ROUTES = {
+    # PaperSearch 学校后端：Cloudflare 5 秒盾 + 机构订阅判定
+    "ACS": "school", "Science": "school", "ASCE": "school", "AIAA": "school",
+    "AIP": "school", "APS": "school", "Wiley": "school", "ASME": "school",
+    "Nature": "school", "Oxford": "school", "Thieme": "school", "Optica": "school",
+    "World Scientific": "school", "RSC": "school", "AMS": "school",
+    "LWW": "school", "Neurology": "school", "Annual Reviews": "school",
+    # Edge 车道直取
+    "SpringerLink": "lane", "IOP": "lane", "IEEE": "lane", "ACM": "lane",
+    "Karger": "lane", "ScienceDirect": "lane", "Emerald": "lane", "T&F": "lane",
+    # 未证 / 未通，留给人工
+    "CUP": "manual", "De Gruyter": "manual", "JAMA": "manual", "BMJ": "manual",
+    "AHA": "manual", "SAGE": "manual", "NEJM": "manual",
+}
+
+# verified = 已取到订阅独占全文；partial = 取法可用但样本显示本校未订；
+# unproven = 只有 OA 样本；unavailable = 学校未订或站点不可用。
+STATUS = {
+    "ACS": "verified", "Science": "verified", "ASCE": "verified", "AIAA": "verified",
+    "AIP": "verified", "APS": "verified", "Wiley": "verified", "ASME": "verified",
+    "Nature": "verified", "Oxford": "verified", "Thieme": "verified", "Optica": "verified",
+    "World Scientific": "verified", "RSC": "verified", "AMS": "verified",
+    "LWW": "verified", "Neurology": "verified", "Annual Reviews": "verified",
+    "SpringerLink": "verified", "IOP": "verified", "IEEE": "verified", "ACM": "verified",
+    "Karger": "verified", "ScienceDirect": "verified", "Emerald": "verified",
+    "T&F": "partial",
+    "CUP": "unproven", "De Gruyter": "unproven", "JAMA": "unproven",
+    "BMJ": "unproven", "AHA": "unproven",
+    "SAGE": "unavailable", "NEJM": "unavailable",
 }
 
 BAD_TITLE = re.compile(
@@ -172,6 +224,8 @@ def pick(channel: str, prefixes: list[str], issns: list[str], per_channel: int, 
                 "pages": it.get("page") or "",
                 "year": ((it.get("issued", {}).get("date-parts") or [[None]])[0] or [None])[0],
                 "is_oa": oa,
+                "route": ROUTES.get(channel, "manual"),
+                "status": STATUS.get(channel, "unproven"),
             }
         )
         if len(picked) >= per_channel:
@@ -182,12 +236,16 @@ def pick(channel: str, prefixes: list[str], issns: list[str], per_channel: int, 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Pick paywalled research-article candidates per channel")
     ap.add_argument("--names", default="", help="comma separated subset of channels (default: all)")
+    ap.add_argument("--route", default="", choices=["", "school", "lane", "manual"],
+                    help="only channels whose preferred engine is this route (default: all)")
     ap.add_argument("--per-channel", type=int, default=2)
     ap.add_argument("--tried", default="", help="file with one previously tried DOI per line")
     ap.add_argument("--out", default="tmp/candidates.json")
     args = ap.parse_args()
 
     names = [n.strip() for n in args.names.split(",") if n.strip()] or list(CHANNELS)
+    if args.route:
+        names = [n for n in names if ROUTES.get(n, "manual") == args.route]
     tried: set[str] = set()
     if args.tried and os.path.exists(args.tried):
         with open(args.tried, encoding="utf-8") as f:

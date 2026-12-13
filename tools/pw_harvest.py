@@ -25,6 +25,12 @@ CHALLENGE = re.compile(
     r"checking your browser|verify you are human|captcha|client challenge|人机验证|请稍候",
     re.I,
 )
+# Cloudflare 拦截页：换车道或走学校后端，别在同一车道死等（2026-12-13）
+CF_RX = re.compile(
+    r"just a moment|security verification|verify you are human|"
+    r"checking your browser|attention required|cloudflare",
+    re.I,
+)
 PDF_RX = r"(\/pdf\/|\.pdf(\?|$)|pdfft|article-pdf|pdfdirect|stampPDF|viewmedia|showPdf)"
 
 GRAB = """async (url) => {
@@ -166,6 +172,8 @@ def main():
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--only", default="")
     ap.add_argument("--wait", type=int, default=90, help="seconds to wait for the landing page")
+    ap.add_argument("--retries", type=int, default=1,
+                    help="landing-page retries when blocked but the page is not a challenge")
     ap.add_argument("--resume", action="store_true",
                     help="skip sites already recorded ok in <outdir>/done.json")
     args = ap.parse_args()
@@ -218,9 +226,23 @@ def main():
                 except Exception:
                     pass
                 ok, title = wait_ready(page, args.wait)
+                tries = 0
+                while not ok and tries < args.retries and not CHALLENGE.search(title or ""):
+                    tries += 1
+                    try:
+                        page.goto(landing, wait_until="commit", timeout=60000)
+                    except Exception:
+                        pass
+                    ok, title = wait_ready(page, args.wait)
                 row["title"] = (title or "")[:70]
                 if not ok:
-                    row["status"] = "captcha" if CHALLENGE.search(title or "") else "landing-blocked"
+                    if CF_RX.search(title or ""):
+                        row["status"] = "egress_blocked"
+                        row["hint"] = "Cloudflare 5 秒盾：换 9327/9328 车道，或走 PaperSearch 学校后端"
+                    elif CHALLENGE.search(title or ""):
+                        row["status"] = "captcha"
+                    else:
+                        row["status"] = "landing-blocked"
                 else:
                     cands = candidates(page)
                     row["candidates"] = [c[:110] for c in cands[:3]]

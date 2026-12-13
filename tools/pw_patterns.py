@@ -30,7 +30,7 @@ BATCH_A = [
     ("OUP", "10.1093/neuonc/noz175.233", "https://academic.oup.com/neuro-oncology/article/21/Supplement_6/vi58/5619708",
      []),
     ("Taylor & Francis", "10.1080/08956308.2021.1868827", "https://www.tandfonline.com/doi/full/10.1080/08956308.2021.1868827",
-     ["https://www.tandfonline.com/doi/pdf/{doi}?download=true"]),
+     ["https://www.tandfonline.com/doi/pdf/{doi}?needAccess=true&download=true"]),
 ]
 
 BATCH_B = [
@@ -42,7 +42,7 @@ BATCH_B = [
      ["https://journals.sagepub.com/doi/pdf/{doi}"]),
     ("Wiley", "10.1002/ijop.13191", "https://onlinelibrary.wiley.com/doi/10.1002/ijop.13191",
      ["https://onlinelibrary.wiley.com/doi/pdfdirect/{doi}", "https://onlinelibrary.wiley.com/doi/pdf/{doi}?download=true"]),
-    ("Karger", "10.1159/000543005", "https://karger.com/cop/article/16/1/48/917951", ["https://karger.com/doi/pdf/{doi}"]),
+    ("Karger", "10.1159/000543005", "https://karger.com/cop/article/16/1/48/917951", []),  # /doi/pdf/ 404；用文内 article-pdf 链接
     ("RSC", "10.1039/d5qo01181g", "https://pubs.rsc.org/en/content/articlelanding/2025/qo/d5qo01181g", []),
 ]
 

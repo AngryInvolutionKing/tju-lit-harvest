@@ -190,10 +190,12 @@ PaperSearch 参数（`args.json`，学校后端）：
 
 ## 工具链
 
-- `scripts/pw_harvest.py`：三车道批量探测（`--port`、`--in`、`--outdir`），每渠道独立 page，落地页 `wait_until='commit'` 后自等就绪。
-- `scripts/pw_patterns.py`：显式 PDF URL 模板（解决「落地页无锚点」的站点）。
-- `scripts/pw_interact.py`：需要交互的站点（接受条款、等 Cloudflare、`expect_download`）。
-- `scripts/pw_retry.py`：单站定向重试（Karger 的 `article-pdf` 等）。
+- `tools/pw_harvest.py`：三车道批量探测（`--port`、`--in`、`--outdir`），每渠道独立 page，落地页 `wait_until='commit'` 后自等就绪；2026-12-13 起落地页被 Cloudflare 挡时记 `egress_blocked` 并给「换 9327/9328 或走学校后端」提示，`--retries` 可对非挑战的 blocked 页重试。
+- `tools/pw_patterns.py`：显式 PDF URL 模板（T&F 的 `needAccess=true&download=true`、APS、IEEE 等；Karger 的 `/doi/pdf/` 已删，改走文内 `article-pdf`）。
+- `tools/pw_interact.py`：需要交互的站点（接受条款、等 Cloudflare、`expect_download`）。
+- `tools/pw_retry.py`：单站定向重试（Karger 的 `article-pdf` 等）。
+- `tools/pick_candidates.py`：33 家渠道候选（Crossref 60 条 → 标题黑名单 → 页跨度 ≥4 → OpenAlex `is_oa=false` → 去重）；`--route school|lane|manual` 按取法过滤，输出条目带 `route` 与 `status`。
+- `tools/failure_map.py`：失败码 → 五类映射；`egress_blocked`、`institution_pdf_entitlement_missing`、`browser_operation_timeout`、`landing-blocked` 等已对齐 2026-12-13 实测，键名大小写/下划线不敏感。
 
 ## 每日精选执行口径
 

@@ -1,6 +1,6 @@
 # 渠道分层与轮换
 
-每天只用 18 家渠道，按固定顺序轮换，避免同一批站点反复取、也避免把时间花在当轮注定失败的站点上。
+每天只用 18 家渠道，按固定顺序轮换，避免同一批站点反复取、也避免把时间花在当轮注定失败的站点上。这 18 家是**车道轮换基线**；云防护 8 家与订阅层走 PaperSearch 学校后端，不占车道轮换位（见下「五层」表与 `docs/CHANNELS.md`）。
 
 ## 18 家渠道（固定顺序）
 
@@ -8,15 +8,19 @@ SpringerLink → IOP → Nature → ACS → Emerald → CUP → Science → ACM 
 
 arXiv、RSS、RSC **不参与轮换**（前两个是开放渠道，RSC 需要人工登录且会话约 25 分钟失效）。
 
-## 按当轮通过率分三层
+## 按当轮通过率分五层（2026-12-13 更新）
 
 | 层 | 渠道 | 策略 |
 |---|---|---|
-| 稳定层 | SpringerLink、IOP、Nature、Emerald、CUP、Karger、ScienceDirect、ACM、IEEE、T&F | 优先取满，当天主力 |
-| 云防护层 | ACS、Science、APS、ASCE、AIAA、ASME、AIP、Wiley | 先探针：同一出口下任一 403 + `Just a moment` 即整组记 `egress-blocked` 跳过，不逐个耗时 |
-| 人工层 | Optica（验证码）、NEJM（订阅）、SAGE（跳镜像）、RSC（需登录） | 直接记失败码并留给人工，不重试 |
+| 车道稳定层 | SpringerLink、IOP、ScienceDirect、ACM、IEEE、Karger、Emerald | 车道直取（`pw_harvest.py`），优先取满，当天主力 |
+| 车道部分层 | T&F（按篇订阅）、CUP（未证）、De Gruyter（未证）、Nature（付费篇改学校后端） | 车道先试；`Content unavailable within Tianjin University` 记 `subscription-unavailable`，不算取法失败 |
+| 云防护 8 家 | ACS、Science、APS、ASCE、AIAA、ASME、AIP、Wiley | **不要走车道**：同一出口下车道 1 秒内 403；改用 PaperSearch 学校后端（`pick_candidates.py --route school` → `download_batch`，`entitled_only`） |
+| 学校后端正片层 | Nature、Oxford、Thieme、Optica、World Scientific、RSC、AMS、LWW、Neurology、Annual Reviews | 与云防护同一条 `args.json` 流水线；Optica 只在这条路上需要 YesCaptcha 图片码 |
+| 人工层 | CUP、De Gruyter、JAMA、BMJ、AHA（未证）、SAGE（跳镜像）、NEJM（学校未订） | 直接记失败码并留给人工，不重试 |
 
-云防护层连续两期整组失败 → 降权为每 3 期试一次。
+2026-12-13 实测依据：车道对云防护 8 家全部 <1 s 403（`egress_blocked`），同一出口 PaperSearch 新 Chrome profile 并行 40 篇过 36 篇。所以云防护层**不再做车道探针**，直接切学校后端；车道只负责稳定层与部分层。
+
+`pick_candidates.py` 的 `--route school|lane|manual` 就是这五层在候选端的对应过滤，输出条目带 `route` 与 `status` 字段。
 
 ## 轮换游标
 
