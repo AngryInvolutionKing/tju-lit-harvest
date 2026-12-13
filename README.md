@@ -98,6 +98,8 @@ A 和 B 的本质一样：**让默认路由留在热点，另外给校园网一�
 
 2026-12-13 用 PaperSearch 学校后端复核后，渠道总账扩到 **33 家：25 家已验证能取订阅独占全文**（含 8 家 Cloudflare 站，并行 40 篇过 36 篇），5 家未证、3 家未通。两种取法与总账见 [`docs/CHANNELS.md` 的「2026-12-13 定稿」](docs/CHANNELS.md#2026-12-13-定稿两种取法与-33-家渠道总账)。
 
+取法在候选端就已分流：`python tools\pick_candidates.py --route school|lane|manual` 按渠道的「该走哪条路」过滤，输出条目自带 `route` 与 `status`，不用再人工挑渠道。`school` = PaperSearch 学校后端（Cloudflare 5 秒盾 / 机构订阅判定），`lane` = 托管 Edge 车道直取，`manual` = 未证或未通、留给人工。
+
 每日精选使用其中 **18 个渠道轮换，目标 10 篇**。arXiv 和 RSS 保留在历史实测表，已停用于每日精选；RSC 不运行。某条路径失败后继续轮换，整轮不足 10 篇时按实收汇报。见 [每日精选执行口径](docs/CHANNELS.md#每日精选执行口径)。
 
 | 渠道 | 取法 | 结果 |
@@ -123,7 +125,7 @@ A 和 B 的本质一样：**让默认路由留在热点，另外给校园网一�
 | IEEE | `stampPDF/getPDF.jsp?tp=&arnumber=<N>` 页内 fetch | ✅ 6,187,721 B |
 | ScienceDirect | `pdfft` 302 签名 S3 → 页内 `fetch(location.href)` | ✅ 3,868,470 B |
 
-**仍拿不到的 9 家**：RSC（`needs-login`，会话约 25 分钟即失效，已剔除）、Optica（站点验证码）、OUP（Cloudflare）、Taylor & Francis（已解决：`?needAccess=true&download=true`，未订阅的篇目记 `subscription-unavailable`）、Thieme（返回 HTML）、Wolters Kluwer（只有 UI 按钮）、SPIE（Imperva）、SAGE（重写到 `sage.cnpereading.com` 镜像）、JSTOR（条款页后仍空 body）。
+**仍未纳入无人值守的两类**（与 33 家总账的 `unproven`/`unavailable` 对齐）：人工层 CUP、De Gruyter、JAMA、BMJ、AHA 还缺订阅独占样本；T&F 按篇订阅（`partial`，`?needAccess=true&download=true` 已解决 PDF URL 格式）；SAGE 会重写到 `sage.cnpereading.com` 镜像、NEJM 学校未订。SPIE（Imperva）与 JSTOR（条款页后仍空 body）不在 33 家矩阵内。车道侧另有两个已知限制：RSC 直取要人工登录且会话约 25 分钟（`needs-login`，改走学校后端可 2/2），Optica 只在学校后端路径上需要 YesCaptcha 图片码。
 
 ### 为什么「门禁通过」却只拿到 5/18
 
@@ -163,18 +165,18 @@ await page.evaluate(() => fetch('https://ipinfo.io/json').then(r => r.json()))
 | `tools/pdf_sink.mjs` | 本地落盘 `:8899`，校验 `%PDF-` 后写文件 |
 | `tools/cdp_fetch_pdf.mjs` | 裸 CDP：预热落地页 → 页内 fetch → sink |
 | `tools/channel_probe{,3}.mjs` | 裸 CDP：逐渠道探测与证据输出 |
-| `tools/pw_harvest.py` | Playwright：落地页 → 候选 PDF → 页内 fetch / 下载，支持批量与 `--only`；**`--resume` 跳过 `<outdir>/done.json` 里已成功的站** |
-| `tools/pw_patterns.py` | Playwright：显式 URL 模板兜底（Science / IEEE / AIP / Wiley / Karger …） |
+| `tools/pw_harvest.py` | Playwright：落地页 → 候选 PDF → 页内 fetch / 下载，支持批量与 `--only`；**`--resume` 跳过 `<outdir>/done.json` 里已成功的站**；落地页被 Cloudflare 挡时记 `egress_blocked` 并提示换车道/走学校后端，`--retries` 重试非挑战的 blocked 页 |
+| `tools/pw_patterns.py` | Playwright：显式 URL 模板兜底（Science / IEEE / AIP / Wiley / T&F 的 `?needAccess=true&download=true`；Karger 改走文内 `article-pdf`） |
 | `tools/pw_interact.py` | Playwright：点按钮、接受条款、等 Cloudflare、接 `download` 事件 |
 | `tools/pw_retry.py` | 单站重试样板（改 URL 即用） |
 | `tools/session_snapshot.py` | 保存 / 注入机构登录态 cookie（含 `expires=-1` 的 session cookie） |
 | `tools/mcp_server.py` | **MCP server（stdio）**：`check_egress` / `fetch_pdf` / `restore_session` / `list_channels`，供 Codex、Claude Desktop 等直接调用 |
 | `tools/lane_egress.mjs` | **第二层门禁**：在每条托管 Edge 车道里 `fetch(ipinfo.io/json)`，证明浏览器本身走校园出口 |
-| `tools/pick_candidates.py` | 候选筛选：Crossref → 排除 correction/Reply/CONTRIBUTORS/News → 页跨度 ≥4 → OpenAlex 付费 → 去重 |
+| `tools/pick_candidates.py` | 33 家渠道候选：Crossref → 排除 correction/Reply/CONTRIBUTORS/News → 页跨度 ≥4 → OpenAlex 付费 → 去重；每条带 `route`（school/lane/manual）与 `status`（verified/partial/unproven/unavailable），`--route` 按取法过滤 |
 | `tools/tju_batch.py` | **批量跑**：两层门禁 → 三车道 → 逐篇硬截止（`--item-timeout`）→ 实时写 `run.json`、结束时追加 `index.jsonl`；失败按五类记录 |
 | `tools/capsule_ps.py` | **进度面板**：把 `run.json` 翻译成 PaperSearch 胶囊读取的 `current.json`，并拉起它自己的胶囊窗口（`--capsule paper-search`，默认；`off` 关闭）——窗口本体是 PaperSearch 的，这里不复制不改 |
 | `tools/doctor.py` | **环境体检**：Python / Playwright / Node / 8898 / 出口 IP / 三条车道 / 登录态；`--full` 再用页内 fetch 验每条车道 |
-| `tools/failure_map.py` | 失败码 → 五类的代码版映射（与 `docs/FAILURES.md` 同源） |
+| `tools/failure_map.py` | 失败码 → 五类的代码版映射（与 `docs/FAILURES.md` 同源）；码统一小写连字符，`_` 归一成 `-`，含 `egress_blocked`、`institution_pdf_entitlement_missing`、`browser-operation-timeout` 等 |
 | `tools/tju_batch.py --zotero` | 把拿到的 PDF 直接落进本地 Zotero（建条目 + 附 PDF + 可选分类），详见 [`docs/ZOTERO.md`](docs/ZOTERO.md) |
 
 ## 给 AI 直接调（MCP）
@@ -221,7 +223,7 @@ python tools\session_snapshot.py restore --port 9327 --in sessions\rsc.json
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | AI | 每日流程：预热（出口+浏览器）→ 门禁 → 跑渠道 → 证据 → 收尾 |
 | [`docs/CHANNELS.md`](docs/CHANNELS.md) | AI / 人 | 渠道矩阵、APS 刊代码映射、失败码表 |
 | [`docs/FAILURES.md`](docs/FAILURES.md) | AI | 细码 → 五类映射、判定纪律、正文校验（correction/Reply/CONTRIBUTORS 不算主文） |
-| [`docs/ROTATION.md`](docs/ROTATION.md) | AI | 18 家三层分组、`next_channel` 轮换游标、候选筛选规则 |
+| [`docs/ROTATION.md`](docs/ROTATION.md) | AI | 18 家五层分组（车道稳定/车道部分/云防护 8 家/学校后端订阅层/人工层）、`next_channel` 轮换游标、候选筛选规则 |
 | [`examples/CODEX-PROMPT-daily-10.md`](examples/CODEX-PROMPT-daily-10.md) | AI | 作者每天跑 10 篇的完整提示词原文（两层门禁 / 18 家轮换 / 归档口径） |
 
 ## 配置项
